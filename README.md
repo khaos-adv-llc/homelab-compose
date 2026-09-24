@@ -146,10 +146,11 @@ is no longer the default exposure path; it's now the exception, kept only
 for the handful of services that genuinely need to work without the VPN:
 **Authentik** (`auth.valdeze.ch` -- has to be reachable to complete OIDC
 logins from anywhere), **Mealie** (`meals.valdeze.ch` -- shared with people
-outside the house), **YTzero** (`yt.valdeze.ch`), and the
+outside the house), **YTzero** (`yt.valdeze.ch`), the
 **FluxerDiscordBridge panel** (`fluxerbridge.valdeze.ch` -- other Discord/
 Fluxer community members and OAuth redirect callbacks need it, not just
-Tucker). Any other service found still holding a Pangolin resource in
+Tucker), and **AdGuard Home's DoH endpoint** (`doh.valdeze.ch`). Any
+other service found still holding a Pangolin resource in
 Pangolin's own dashboard should have that resource deleted -- this repo
 can only change compose files, not Pangolin's dashboard config, so that
 cleanup has to happen there by hand. For anything still exposed via
@@ -328,7 +329,8 @@ directly before building on top of any of them:
   still needs to be stopped by hand. Pangolin (`newt`, in `EdgeGateway/`)
   is now the sole external-exposure mechanism, and only for the minimal
   exception list above (Authentik, Mealie, YTzero, FluxerDiscordBridge
-  panel) -- not the default path for anything else.
+  panel, and AdGuard Home's DoH endpoint) -- not the default path for
+  anything else.
 
 ## Why is Duplicati inside `ServarrSuite/`?
 
