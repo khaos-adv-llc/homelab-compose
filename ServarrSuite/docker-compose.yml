@@ -696,10 +696,13 @@ services:
     #      NVIDIA_VISIBLE_DEVICES / NVIDIA_DRIVER_CAPABILITIES - expose the host
     #          GPU inside the container for hardware transcoding; paired with the
     #          `deploy.resources.reservations.devices` block requesting the GPU.
-    #      ports 7359/udp, 1900/udp - Jellyfin's client-discovery (DLNA/auto-
-    #          discover) broadcasts, which Traefik can't proxy (it's UDP, not HTTP),
-    #          so these stay published directly on the host. HTTP itself (8096) is
-    #          now served exclusively through Traefik and is not published.
+    #      ports 7359/udp - Jellyfin's client auto-discovery broadcast, which
+    #          Traefik can't proxy (it's UDP, not HTTP), so it stays published
+    #          directly on the host. HTTP itself (8096) is now served exclusively
+    #          through Traefik and is not published. 1900/udp (DLNA/SSDP) is NOT
+    #          published: no DLNA plugin is installed, and Home Assistant (host
+    #          network) binds 1900 for SSDP, which blocked Jellyfin from starting
+    #          whenever HA came up first.
     #      networks - attached to BOTH MediaServer and shared-services: the
     #          `traefik.docker.network=shared-services` label pins Traefik to reach
     #          Jellyfin over that second network specifically, so both must be
@@ -735,7 +738,6 @@ services:
         # discovery ports (which Traefik can't proxy) remain published to the host.
         ports:
             - "7359:7359/udp"
-            - "1900:1900/udp"
 
         labels:
             - "traefik.enable=true"
