@@ -67,6 +67,7 @@ services:
             - /docker/ServarrSuite/jellystat:/source/jellystat:ro
             - /docker/ServarrSuite/dispatcharr:/source/dispatcharr:ro
             - /docker/ServarrSuite/homepage:/source/homepage:ro
+            - /docker/ServarrSuite/arr-dashboard:/source/arr-dashboard:ro
             - /docker/ServarrSuite/nzbget:/source/nzbget:ro
             - /docker/ServarrSuite/nzbget2:/source/nzbget2:ro
             - /docker/Authentik/pgdump:/source/authentik/pgdump:ro

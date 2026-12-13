@@ -99,6 +99,19 @@ this repo, that means adding a source mount and a job **here**, in
 
 ## Notes / gotchas
 
+- **`arr-dashboard` needs first-run setup in its own UI, not in `.env`.**
+  It answers on `arr-dashboard.${DOMAIN}` and has no secrets in Infisical:
+  the first visit to `/setup` creates the admin account, Sonarr/Radarr/
+  Prowlarr are then added in its web UI by internal URL
+  (`http://sonarr:8989`, `http://radarr:7878`, `http://prowlarr:9696`) plus
+  each app's API key, and OIDC against Authentik is configured under
+  Settings → Auth (redirect URI
+  `https://arr-dashboard.${DOMAIN}/auth/oidc/callback`). Its
+  `./arr-dashboard/secrets.json` holds the auto-generated key that encrypts
+  those stored API keys — lose it and they can't be decrypted, which is why
+  the directory has its own `/source/arr-dashboard` mount in
+  `Duplicati/docker-compose.yml`.
+
 - **Two independent VPN tunnels run side by side.** `gluetun` (a
   custom/self-chosen WireGuard provider) carries most download-client
   traffic; `gluetun-proton` is specifically ProtonVPN, used only for
