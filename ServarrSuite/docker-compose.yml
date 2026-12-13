@@ -14,7 +14,7 @@
 #                                                                  Jellystat (Jellyfin watch/user statistics)
 #      7. Live TV                                  - Dispatcharr
 #      8. Storage / file access      - rclone web GUI, Filestash
-#      9. Dashboard                              - Homepage
+#      9. Dashboard                              - arr-dashboard (*arr management UI), Homepage
 #
 # Disabled (commented-out) services are left in place under the group they
 # belong to, so they can be re-enabled later without hunting for where they
@@ -1008,6 +1008,63 @@ services:
     # ===========================================================================
     # 9. DASHBOARD
     # ===========================================================================
+
+    # --- arr-dashboard -----------------------------------------------------------
+    # Unified management UI for the *arr apps (github.com/Kha-kis/arr-dashboard),
+    # including TRaSH Guides sync. Complements Homepage below (which is a
+    # read-only launcher with widgets) rather than replacing it.
+    #
+    # Instances are added in its own web UI after first start, using the internal container URLs - http://sonarr:8989, http://radarr:7878,
+    # http://prowlarr:9696 - plus each app's API key. Those keys are stored
+    # encrypted in ./arr-dashboard/prod.db (SQLite) with the encryption key
+    # auto-generated into ./arr-dashboard/secrets.json on first start, so there
+    # is nothing to put in .env. Losing secrets.json makes the stored API keys
+    # undecryptable - it is covered by the Duplicati mount for this directory.
+    #
+    # Login: the first visit lands on /setup and creates the admin account
+    # (password or OIDC). OIDC against Authentik is configured in the web UI
+    # (Settings -> Auth), not through env vars; the redirect URI to register in
+    # Authentik is https://arr-dashboard.${DOMAIN}/auth/oidc/callback.
+    #
+    # Key options:
+    #      APP_URL                          - public URL, used to build OIDC callback URLs
+    #                                                    (defaults to http://localhost:3000, which is
+    #                                                    wrong behind Traefik).
+    #      WEBAUTHN_RP_ID/ORIGIN  - bare hostname / full origin for passkey login;
+    #                                                    must match the URL in the browser.
+    #      stop_grace_period          - 120s, taken from upstream's compose file.
+    #      deploy.resources.limits - upstream's 3 GB cap, a circuit breaker against
+    #                                                    a runaway process rather than a tight limit.
+    #
+    # Not published on the host: reached only through Traefik on port 3000 (the
+    # API on 3001 is internal and proxied by the web server).
+    arr-dashboard:
+        image: khak1s/arr-dashboard:latest
+        container_name: arr-dashboard
+        environment:
+            PUID: ${PUID}
+            PGID: ${PGID}
+            TZ: ${TZ}
+            APP_URL: "https://arr-dashboard.${DOMAIN:-valdeze.ch}"
+            WEBAUTHN_RP_ID: "arr-dashboard.${DOMAIN:-valdeze.ch}"
+            WEBAUTHN_ORIGIN: "https://arr-dashboard.${DOMAIN:-valdeze.ch}"
+        volumes:
+            - ./arr-dashboard:/config
+        labels:
+            - "traefik.enable=true"
+            - "traefik.http.routers.arr-dashboard.rule=Host(`arr-dashboard.${DOMAIN:-valdeze.ch}`)"
+            - "traefik.http.routers.arr-dashboard.entrypoints=websecure"
+            - "traefik.http.routers.arr-dashboard.tls=true"
+            - "traefik.http.routers.arr-dashboard.tls.certresolver=cloudflare"
+            - "traefik.http.services.arr-dashboard.loadbalancer.server.port=3000"
+        networks:
+            - MediaServer
+        stop_grace_period: 120s
+        deploy:
+            resources:
+                limits:
+                    memory: 3g
+        restart: unless-stopped
 
     # --- homepage ----------------------------------------------------------------
     # Single-page dashboard (gethomepage.dev) with live widgets - queue counts,
