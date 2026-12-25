@@ -981,29 +981,29 @@ services:
             - MediaServer
         restart: unless-stopped
 
-    # --- filestash -------------------------------------------------------------
+    # --- filestash DEPRECATED-------------------------------------------------------------
     # Web-based file browser/manager for the media directory (and, potentially,
     # other backends Filestash supports) - handy for quick manual file
     # operations without SSH/SFTP.
-    filestash:
-        image: machines/filestash:latest
-        container_name: filestash
-        environment:
-            TZ: ${TZ}
-            APPLICATION_URL: ""
-        labels:
-            - "traefik.enable=true"
-            - "traefik.http.routers.filestash.rule=Host(`filestash.${DOMAIN:-valdeze.ch}`)"
-            - "traefik.http.routers.filestash.entrypoints=websecure"
-            - "traefik.http.routers.filestash.tls=true"
-            - "traefik.http.routers.filestash.tls.certresolver=cloudflare"
-            - "traefik.http.services.filestash.loadbalancer.server.port=8334"
-        volumes:
-            - ./filestash:/app/data/state
-            - /home/tuckeraa/media:/mnt/media
-        networks:
-            - MediaServer
-        restart: unless-stopped
+#    filestash:
+#        image: machines/filestash:latest
+#        container_name: filestash
+#        environment:
+#            TZ: ${TZ}
+#            APPLICATION_URL: ""
+#        labels:
+#            - "traefik.enable=true"
+#            - "traefik.http.routers.filestash.rule=Host(`filestash.${DOMAIN:-valdeze.ch}`)"
+#            - "traefik.http.routers.filestash.entrypoints=websecure"
+#            - "traefik.http.routers.filestash.tls=true"
+#            - "traefik.http.routers.filestash.tls.certresolver=cloudflare"
+#            - "traefik.http.services.filestash.loadbalancer.server.port=8334"
+#        volumes:
+#            - ./filestash:/app/data/state
+#            - /home/tuckeraa/media:/mnt/media
+#        networks:
+#            - MediaServer
+#        restart: unless-stopped
 
     # ===========================================================================
     # 9. DASHBOARD
