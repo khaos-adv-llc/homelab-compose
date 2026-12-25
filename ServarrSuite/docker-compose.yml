@@ -457,7 +457,8 @@ services:
             - ./musicseerr/config:/app/config
             - ./musicseerr/cache:/app/cache
             - /home/tuckeraa/media/library/music:/data/media/music
-            - /home/tuckeraa/media/downloads/slskd/complete:/data/downloads/slskd
+            - /home/tuckeraa/media/usenet/completed:/nzbget-downloads
+
         networks:
             - MediaServer
         restart: unless-stopped
