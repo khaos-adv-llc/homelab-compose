@@ -670,17 +670,27 @@ services:
             - /home/tuckeraa/media:/data/media:shared
         labels:
             - "traefik.enable=true"
+            # GUI router
             - "traefik.http.routers.rclone-webgui.rule=Host(`rclone.${DOMAIN:-valdeze.ch}`)"
             - "traefik.http.routers.rclone-webgui.entrypoints=websecure"
             - "traefik.http.routers.rclone-webgui.tls=true"
             - "traefik.http.routers.rclone-webgui.tls.certresolver=cloudflare"
-            - "traefik.http.services.rclone-webgui.loadbalancer.server.port=5572"
+            - "traefik.http.routers.rclone-webgui.service=rclone-gui-svc"
+            - "traefik.http.services.rclone-gui-svc.loadbalancer.server.port=5572"
+            # RC API router
+            - "traefik.http.routers.rclone-api.rule=Host(`rclone-api.${DOMAIN:-valdeze.ch}`)"
+            - "traefik.http.routers.rclone-api.entrypoints=websecure"
+            - "traefik.http.routers.rclone-api.tls=true"
+            - "traefik.http.routers.rclone-api.tls.certresolver=cloudflare"
+            - "traefik.http.routers.rclone-api.service=rclone-api-svc"
+            - "traefik.http.services.rclone-api-svc.loadbalancer.server.port=5573"
         command: >
             gui
             --addr=:5572
+            --api-addr=:5573
             --no-open-browser
-            --rc-user=${RCLONE_USER}
-            --rc-pass=${RCLONE_PASS}
+            --user=${RCLONE_USER}
+            --pass=${RCLONE_PASS}
             --rc-serve
             --cache-dir=/cache
             --transfers=8
@@ -690,11 +700,10 @@ services:
             --s3-chunk-size=64M
             --s3-upload-concurrency=8
             --log-level=INFO
-
-
         networks:
             - MediaServer
         restart: unless-stopped
+
 
     # ===========================================================================
     # 9. DASHBOARD
