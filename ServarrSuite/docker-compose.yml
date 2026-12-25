@@ -3,41 +3,31 @@
 # =============================================================================
 # Services are grouped by role rather than alphabetically:
 #
-#      1. Networking / VPN                - gluetun tunnels + health watchdog
-#      2. Download clients                - torrent / usenet clients that sit behind VPN
-#            (or, once moved off VPN, plain network) containers
-#      3. Indexers & search              - Prowlarr + Cloudflare bypass helper
-#      4. *Arr media management      - Sonarr/Radarr/Bazarr/Lidarr + quality-profile
-#                                                                  syncing tools
-#      5. Discovery & requests        - Overseerr / Suggestarr / Musicseerr
-#      6. Playback                                - Jellyfin (+ alt web client), Navidrome, Picard,
-#                                                                  Jellystat (Jellyfin watch/user statistics)
-#      7. Live TV                                  - Dispatcharr
-#      8. Storage / file access      - rclone web GUI, Filestash
-#      9. Dashboard                              - arr-dashboard (*arr management UI), Homepage
+#      1. Networking / VPN          - gluetun tunnels + health watchdog
+#      2. Download clients          - usenet (nzbget/nzbget2) + Soulseek (slskd)
+#      3. Indexers & search         - Prowlarr + Cloudflare bypass helper
+#      4. *Arr media management     - Sonarr/Radarr/Bazarr + Profilarr
+#      5. Discovery & requests      - Overseerr / Suggestarr / Musicseerr
+#      6. Playback                  - Jellyfin, Navidrome, Picard, Jellystat
+#      7. Live TV                   - Dispatcharr
+#      8. Storage / file access     - rclone web GUI
+#      9. Dashboard                 - arr-dashboard (*arr management UI), Homepage
 #
-# Disabled (commented-out) services are left in place under the group they
-# belong to, so they can be re-enabled later without hunting for where they
-# used to live. Every service has a short comment block above it explaining
-# what it does and any option worth knowing about.
-#
-# Every Traefik Host() rule uses DOMAIN (set in .env, e.g.
-# "valdeze.ch"), so the whole stack's domain can be changed in one
-# place. Falls back to valdeze.ch if unset.
+# Every Traefik Host() rule uses DOMAIN (set in .env, e.g. "valdeze.ch"), so
+# the whole stack's domain can be changed in one place. Falls back to
+# valdeze.ch if unset.
 #
 # Networking model:
 #      - "MediaServer" is the internal network almost everything lives on.
-#          Traefik (defined in another compose file) also attaches to it to reach
-#          services by container name.
+#        Traefik (defined in another compose file) also attaches to it to reach
+#        services by container name.
 #      - "shared-services" is a second network Traefik itself sits on; Jellyfin
-#          is deliberately attached to BOTH so its Traefik labels (which pin
-#          `traefik.docker.network=shared-services`) can actually resolve it.
-#      - qbittorrent (disabled) uses `network_mode: service:gluetun`, meaning it
-#          has NO network of its own - it shares gluetun's network namespace, so
-#          all its traffic (and only its traffic, currently) goes through the VPN.
-#      - slskd (disabled) uses the same trick against gluetun-proton, so Soulseek
-#          traffic goes out over ProtonVPN specifically instead of the custom WG
-#          provider gluetun uses.
+#        is deliberately attached to BOTH so its Traefik labels (which pin
+#        `traefik.docker.network=shared-services`) can actually resolve it.
+#      - slskd uses `network_mode: service:gluetun-proton`, meaning it has NO
+#        network of its own - it shares gluetun-proton's network namespace, so
+#        its traffic goes out over ProtonVPN and its Traefik labels live on
+#        gluetun-proton.
 # =============================================================================
 
 networks:
@@ -46,8 +36,8 @@ networks:
     shared-services:
         external: true
 
-# Common PUID/PGID/TZ/UMASK block reused by most LinuxServer.io (lscr.io)
-# images via YAML anchor, so it isn't retyped on every service.
+# Common PUID/PGID/TZ/UMASK block reused by LinuxServer.io (lscr.io) and
+# compatible images via YAML anchor.
 x-env-common: &env_common
     PUID: ${PUID}
     PGID: ${PGID}
@@ -61,37 +51,8 @@ services:
     # ===========================================================================
 
     # --- gluetun ---------------------------------------------------------------
-    # Primary VPN gateway container (custom WireGuard provider). Other services
-    # either attach to the MediaServer network directly (unaffected by the VPN)
-    # or use `network_mode: service:gluetun` to force their traffic through the
-    # tunnel (currently only qbittorrent, disabled below).
-    #
-    # Key options:
-    #      VPN_SERVICE_PROVIDER / VPN_TYPE    - "custom" + "wireguard" here, meaning
-    #                                                                            gluetun is pointed at your own WG
-    #                                                                            endpoint/keys rather than a supported
-    #                                                                            commercial provider profile.
-    #      FIREWALL_VPN_INPUT_PORTS                  - ports allowed IN through the tunnel
-    #                                                                            (torrenting port).
-    #      FIREWALL_INPUT_PORTS                          - ports allowed in on the container's
-    #                                                                            normal (non-VPN) interface - needed
-    #                                                                            because qbittorrent's WebUI (8082)
-    #                                                                            is reached via gluetun's own network.
-    #      FIREWALL_OUTBOUND_SUBNETS                - LAN subnets allowed to reach the
-    #                                                                            container despite the VPN's default
-    #                                                                            "block everything but the tunnel"
-    #                                                                            firewall.
-    #      VPN_PORT_FORWARDING                            - whether gluetun asks the VPN provider
-    #                                                                            for a forwarded port (only meaningful
-    #                                                                            for providers that support it).
-    #      HTTPPROXY                                                - exposes gluetun's built-in HTTP proxy
-    #                                                                            so other containers can proxy through
-    #                                                                            it without joining its network.
-    #
-    # Note: qbittorrent's WebUI port (8082) is published here rather than on
-    # qbittorrent itself, because qbittorrent has no ports of its own under
-    # `network_mode: service:gluetun`. Same reasoning applies to its Traefik
-    # router/labels, kept commented alongside gluetun's own labels below.
+    # Primary VPN gateway container (custom WireGuard provider).
+    # No host ports are published from this container (2026-11-24 hardening).
     gluetun:
         image: qmcgaw/gluetun:latest
         container_name: gluetun
@@ -122,28 +83,6 @@ services:
             HEALTH_VPN_DURATION_INITIAL: ${HEALTH_VPN_DURATION_INITIAL}
         volumes:
             - ./gluetun:/gluetun
-        # No host ports are published from this container any more (2026-11-24
-        # network hardening). qbittorrent is disabled, so nothing answers on
-        # its WebUI port (8082), and the torrenting port is forwarded by the
-        # VPN provider through the tunnel (FIREWALL_VPN_INPUT_PORTS above) -
-        # publishing it on the host did nothing without a port forward on the
-        # home gateway, and only exposed it to the LAN.
-        # If qbittorrent is re-enabled, route its WebUI through Traefik using
-        # the commented labels below instead of re-publishing 8082.
-#        ports:
-#            - "${FIREWALL_VPN_INPUT_PORTS}:${FIREWALL_VPN_INPUT_PORTS}"
-#            - "8082:8082"
-        # qbittorrent has no network interface of its own (network_mode:
-        # service:gluetun), so Traefik can only reach its WebUI through gluetun's
-        # own container/network - hence its router/service labels live here
-        # instead of on the qbittorrent service block itself.
-#        labels:
-#            - "traefik.enable=true"
-#            - "traefik.http.routers.qbittorrent.rule=Host(`qbittorrent.${DOMAIN:-valdeze.ch}`)"
-#            - "traefik.http.routers.qbittorrent.entrypoints=websecure"
-#            - "traefik.http.routers.qbittorrent.tls=true"
-#            - "traefik.http.routers.qbittorrent.tls.certresolver=cloudflare"
-#            - "traefik.http.services.qbittorrent.loadbalancer.server.port=8082"
         healthcheck:
             test: ["CMD-SHELL", "wget -q --spider https://cloudflare.com || exit 1"]
             interval: 20s
@@ -151,20 +90,10 @@ services:
             retries: 5
         restart: unless-stopped
 
-    # --- gluetun-proton ----------------------------------------------------------
-    # A second, independent VPN gateway using ProtonVPN specifically. Kept
-    # separate from the main `gluetun` service so certain traffic (currently
-    # slskd/Soulseek, disabled below) can be routed via Proton instead of the
-    # custom WireGuard provider the primary gluetun uses - useful if only one
-    # provider supports port forwarding, or you just want to isolate P2P types.
-    #
-    # Key options:
-    #      SERVER_COUNTRIES          - restricts which Proton exit countries gluetun
-    #                                                    may connect to.
-    #      VPN_PORT_FORWARDING    - "on" here (vs. "off" on the main gluetun),
-    #                                                    since Proton supports NAT-PMP port forwarding.
-    #      WIREGUARD_MTU                - lowered to 1360 to avoid fragmentation issues
-    #                                                    some Proton WireGuard endpoints have.
+    # --- gluetun-proton --------------------------------------------------------
+    # Second, independent VPN gateway using ProtonVPN for slskd/Soulseek.
+    # Host ports 5030/5031 removed; internal Docker networking and Traefik
+    # labels below handle access to slskd's WebUI on port 5030.
     gluetun-proton:
         image: qmcgaw/gluetun:latest
         container_name: gluetun-proton
@@ -188,22 +117,29 @@ services:
             WIREGUARD_MTU: 1360
         volumes:
             - ./gluetun-proton:/gluetun
-        ports:
-            - "5030:5030"
-            - "5031:5031"
+        labels:
+            - "traefik.enable=true"
+            - "traefik.http.routers.slskd.rule=Host(`slskd.${DOMAIN:-valdeze.ch}`)"
+            - "traefik.http.routers.slskd.entrypoints=websecure"
+            - "traefik.http.routers.slskd.tls=true"
+            - "traefik.http.routers.slskd.tls.certresolver=cloudflare"
+            - "traefik.http.services.slskd.loadbalancer.server.port=5030"
+        healthcheck:
+            test: ["CMD-SHELL", "wget -q --spider https://cloudflare.com || exit 1"]
+            interval: 20s
+            timeout: 10s
+            retries: 5
         restart: unless-stopped
 
-    # --- deunhealth --------------------------------------------------------------
+    # --- deunhealth ------------------------------------------------------------
     # Watches Docker for containers stuck in an "unhealthy" state and restarts
-    # them automatically - used here for containers that share gluetun's
-    # network namespace (e.g. qbittorrent), whose own healthchecks can go stale
-    # if the VPN blips. Talks to the Docker socket directly, no network needed.
-    # Talks to a scoped socket-proxy (see ../SocketProxy) over the network
-    # instead of the raw socket - needs a real network now instead of
-    # network_mode: none for that reason.
+    # them automatically. Talks to a scoped socket-proxy (see ../SocketProxy)
+    # over MediaServer instead of mounting the raw Docker socket.
     deunhealth:
         image: qmcgaw/deunhealth
         container_name: deunhealth
+        security_opt:
+            - no-new-privileges:true
         environment:
             LOG_LEVEL: info
             HEALTH_SERVER_ADDRESS: 127.0.0.1:9999
@@ -211,78 +147,19 @@ services:
             TZ: ${TZ}
         networks:
             - MediaServer
-        restart: always
+        restart: unless-stopped
 
     # ===========================================================================
     # 2. DOWNLOAD CLIENTS
     # ===========================================================================
 
-    # --- qbittorrent (disabled) ---------------------------------------------------
-    # Torrent client. Stays behind gluetun exactly as before via
-    # `network_mode: service:gluetun`, so its WebUI (8082) stays published on
-    # gluetun itself and radarr/sonarr/etc. keep reaching it the same way.
-    # Traefik routing for it is declared on the gluetun service above, not here.
-#    qbittorrent:
-#        image: lscr.io/linuxserver/qbittorrent:latest
-#        container_name: qbittorrent
-#        network_mode: service:gluetun
-#        depends_on:
-#            gluetun:
-#                condition: service_healthy
-#        labels:
-#            - deunhealth.restart.on.unhealthy=true
-#        environment:
-#            <<: *env_common
-#            WEBUI_PORT: "8082"
-#            TORRENTING_PORT: ${FIREWALL_VPN_INPUT_PORTS}
-#        volumes:
-#            - ./qbittorrent:/config
-#            - /home/tuckeraa/media:/data/media
-#            - ./cache/qbittorrent-incomplete:/downloads-incomplete
-#        healthcheck:
-#            test: ["CMD-SHELL", "wget -q --spider https://cloudflare.com || exit 1"]
-#            interval: 60s
-#            retries: 3
-#            start_period: 20s
-#            timeout: 10s
-#        restart: unless-stopped
-
-    # --- sabnzbd --------------------------------------------------------
-    # Usenet client. Moved OFF gluetun onto the MediaServer network directly
-    # (usenet doesn't need VPN routing the way torrenting does), routed via
-    # Traefik, no host ports published.
-    sabnzbd:
-        image: lscr.io/linuxserver/sabnzbd:latest
-        container_name: sabnzbd
-        networks:
-            - MediaServer
-        environment:
-            <<: *env_common
-        volumes:
-            - ./sabnzbd/config:/config
-            - /home/tuckeraa/media:/data/media
-            - ./cache/sabnzbd-incomplete:/incomplete-downloads
-        labels:
-            - "traefik.enable=true"
-            - "traefik.http.routers.sabnzbd.rule=Host(`sabnzbd.${DOMAIN:-valdeze.ch}`)"
-            - "traefik.http.routers.sabnzbd.entrypoints=websecure"
-            - "traefik.http.routers.sabnzbd.tls=true"
-            - "traefik.http.routers.sabnzbd.tls.certresolver=cloudflare"
-            - "traefik.http.services.sabnzbd.loadbalancer.server.port=8080"
-        healthcheck:
-            test: ["CMD-SHELL", "wget -q --spider https://cloudflare.com || exit 1"]
-            interval: 60s
-            retries: 3
-            start_period: 20s
-            timeout: 10s
-        restart: unless-stopped
-
-    # --- nzbget ------------------------------------------------------------------
-    # Primary usenet client. Also moved off gluetun onto MediaServer directly,
-    # routed via Traefik, no host ports published.
+    # --- nzbget ----------------------------------------------------------------
+    # Primary usenet client on MediaServer, routed via Traefik.
     nzbget:
         image: lscr.io/linuxserver/nzbget:latest
         container_name: nzbget
+        security_opt:
+            - no-new-privileges:true
         networks:
             - MediaServer
         environment:
@@ -307,13 +184,13 @@ services:
             timeout: 10s
         restart: unless-stopped
 
-    # --- nzbget2 -------------------------------------------------------------
-    # A second, independent nzbget instance (own config/incomplete-downloads
-    # dirs and its own Traefik hostname) - handy for a separate usenet
-    # account/server-pair, or as a dedicated backup/overflow downloader.
+    # --- nzbget2 ---------------------------------------------------------------
+    # Second, independent nzbget instance (backup/overflow or separate account).
     nzbget2:
         image: lscr.io/linuxserver/nzbget:latest
         container_name: nzbget2
+        security_opt:
+            - no-new-privileges:true
         networks:
             - MediaServer
         environment:
@@ -338,15 +215,25 @@ services:
             timeout: 10s
         restart: unless-stopped
 
-    # --- slskd ----------------------------------------------------
-    # Soulseek client/daemon. Uses `network_mode: service:gluetun-proton` so
-    # its P2P traffic is routed specifically through the Proton tunnel.
+    # --- slskd -----------------------------------------------------------------
+    # Soulseek client/daemon routed through gluetun-proton. Its Traefik WebUI
+    # labels (port 5030) live on gluetun-proton above.
+    #
+    # Sharing requirement (anti-leech): configure `shares.directories` in
+    # `./slskd/slskd.yml` using in-container paths under `/data/media`
+    # (e.g. `[Music]/data/media/library/music`) and keep incomplete/staging
+    # folders excluded so Soulseek peers do not auto-ban slskd.
     slskd:
         image: slskd/slskd:latest
         container_name: slskd
+        security_opt:
+            - no-new-privileges:true
         network_mode: service:gluetun-proton
         depends_on:
-            - gluetun-proton
+            gluetun-proton:
+                condition: service_healthy
+        labels:
+            - deunhealth.restart.on.unhealthy=true
         environment:
             <<: *env_common
             SLSKD_REMOTE_CONFIGURATION: "true"
@@ -355,41 +242,17 @@ services:
             - /home/tuckeraa/media:/data/media
         restart: unless-stopped
 
-    # --- soularr (DISABLED) ------------------------------------------
-    # Bridges Lidarr wanted/missing albums to slskd searches, automating
-    # Soulseek-based music downloads. Depends on slskd being enabled.
-#    soularr:
-#        image: mrusse08/soularr:latest
-#        container_name: soularr
-#        user: ${PUID}:${PGID}
-#        environment:
-#            <<: *env_common
-#            SCRIPT_INTERVAL: 300
-#        volumes:
-#            - ./soularr:/data
-#            - /home/tuckeraa/media:/data/media
-#        networks:
-#            - MediaServer
-#        labels:
-#            - "traefik.enable=true"
-#            - "traefik.http.routers.soularr.rule=Host(`soularr.${DOMAIN:-valdeze.ch}`)"
-#            - "traefik.http.routers.soularr.entrypoints=websecure"
-#            - "traefik.http.routers.soularr.tls=true"
-#            - "traefik.http.routers.soularr.tls.certresolver=cloudflare"
-#            - "traefik.http.services.soularr.loadbalancer.server.port=8265"
-#        restart: unless-stopped
-
     # ===========================================================================
     # 3. INDEXERS & SEARCH
     # ===========================================================================
 
     # --- prowlarr --------------------------------------------------------------
-    # Central indexer manager - holds torrent/usenet tracker credentials once
-    # and pushes them out to Sonarr/Radarr/Lidarr, so trackers aren't
-    # configured separately in each *arr app.
+    # Central indexer manager pushing tracker configs to Sonarr/Radarr.
     prowlarr:
         image: lscr.io/linuxserver/prowlarr:latest
         container_name: prowlarr
+        security_opt:
+            - no-new-privileges:true
         environment:
             <<: *env_common
         volumes:
@@ -405,27 +268,18 @@ services:
             - MediaServer
         restart: unless-stopped
 
-    # --- flaresolverr ------------------------------------------------------------
-    # Headless-browser proxy that solves Cloudflare/DDoS-Guard challenges on
-    # behalf of Prowlarr, for indexers that sit behind such protection.
-    #
-    # Key options:
-    #      HEADLESS                  - runs the underlying browser without a visible UI
-    #                                            (always "true" in a server context).
-    #      BROWSER_TIMEOUT      - max ms allowed to solve a challenge before failing.
-    #      shm_size                    - Chromium needs more /dev/shm than Docker's tiny
-    #                                            64 MB default, hence bumped to 256 MB.
+    # --- flaresolverr ----------------------------------------------------------
+    # Headless-browser proxy solving Cloudflare/DDoS-Guard challenges for Prowlarr.
     flaresolverr:
         image: ghcr.io/flaresolverr/flaresolverr:latest
         container_name: flaresolverr
+        security_opt:
+            - no-new-privileges:true
         environment:
             TZ: ${TZ}
             LOG_LEVEL: info
             HEADLESS: "true"
             BROWSER_TIMEOUT: "120000"
-        # Not published on the host (2026-11-24 network hardening): the API is
-        # unauthenticated and will fetch any URL it is given. Prowlarr reaches
-        # it over the MediaServer network at http://flaresolverr:8191.
         networks:
             - MediaServer
         shm_size: 256m
@@ -435,13 +289,12 @@ services:
     # 4. *ARR MEDIA MANAGEMENT
     # ===========================================================================
 
-    # --- sonarr ------------------------------------------------------------------
-    # TV show tracking/automation: monitors series, grabs releases from
-    # indexers (via Prowlarr) through a download client, and renames/sorts
-    # files into the media library.
+    # --- sonarr ----------------------------------------------------------------
     sonarr:
         image: lscr.io/linuxserver/sonarr:latest
         container_name: sonarr
+        security_opt:
+            - no-new-privileges:true
         environment:
             <<: *env_common
         volumes:
@@ -459,11 +312,12 @@ services:
             - MediaServer
         restart: unless-stopped
 
-    # --- radarr ------------------------------------------------------------------
-    # Same idea as Sonarr, but for movies.
+    # --- radarr ----------------------------------------------------------------
     radarr:
         image: lscr.io/linuxserver/radarr:latest
         container_name: radarr
+        security_opt:
+            - no-new-privileges:true
         environment:
             <<: *env_common
         volumes:
@@ -481,34 +335,12 @@ services:
             - MediaServer
         restart: unless-stopped
 
-    # --- lidarr (DISABLED) -------------------------------------------
-    # Same idea as Sonarr/Radarr, but for music albums.
-#    lidarr:
-#        image: lscr.io/linuxserver/lidarr:latest
-#        container_name: lidarr
-#        environment:
-#            <<: *env_common
-#        volumes:
-#            - /etc/localtime:/etc/localtime:ro
-#            - ./lidarr:/config
-#            - /home/tuckeraa/media:/data/media
-#        labels:
-#            - "traefik.enable=true"
-#            - "traefik.http.routers.lidarr.rule=Host(`lidarr.${DOMAIN:-valdeze.ch}`)"
-#            - "traefik.http.routers.lidarr.entrypoints=websecure"
-#            - "traefik.http.routers.lidarr.tls=true"
-#            - "traefik.http.routers.lidarr.tls.certresolver=cloudflare"
-#            - "traefik.http.services.lidarr.loadbalancer.server.port=8686"
-#        networks:
-#            - MediaServer
-#        restart: unless-stopped
-
-    # --- bazarr ------------------------------------------------------------------
-    # Subtitle manager - watches Sonarr/Radarr's libraries and automatically
-    # downloads matching subtitles from subtitle indexers.
+    # --- bazarr ----------------------------------------------------------------
     bazarr:
         image: lscr.io/linuxserver/bazarr:latest
         container_name: bazarr
+        security_opt:
+            - no-new-privileges:true
         environment:
             <<: *env_common
         volumes:
@@ -526,22 +358,13 @@ services:
             - MediaServer
         restart: unless-stopped
 
-    # --- profilarr-v2 --------------------------------------------------------
-    # Current profilarr, rebranded/rehosted under dictionarry-hub. Sits behind
-    # OIDC auth (via your auth.valdeze.ch identity provider) instead of its own
-    # login, and no longer needs a directly published port since auth + TLS are
-    # both handled externally.
-    #
-    # Key options:
-    #      AUTH                                  - "oidc" delegates login entirely to the IdP below
-    #                                                    instead of profilarr's built-in accounts.
-    #      OIDC_DISCOVERY_URL      - the IdP's `.well-known/openid-configuration`
-    #                                                    endpoint.
-    #      OIDC_CLIENT_ID/SECRET - credentials for the OIDC application registered
-    #                                                    with the IdP.
+    # --- profilarr-v2 ----------------------------------------------------------
+    # Quality-profile manager (dictionarry-hub/profilarr) behind OIDC auth.
     profilarr-v2:
         image: ghcr.io/dictionarry-hub/profilarr:latest
         container_name: profilarr-v2
+        security_opt:
+            - no-new-privileges:true
         restart: unless-stopped
         volumes:
             - ./profilarr-v2:/config
@@ -561,51 +384,22 @@ services:
             - "traefik.http.routers.profilarr-v2.tls.certresolver=cloudflare"
             - "traefik.http.services.profilarr-v2.loadbalancer.server.port=6868"
 
-    # --- cleanuparr (disabled) ------------------------------------------------
-    # Housekeeping tool that removes stalled/blocked downloads and orphaned
-    # queue items across the *arr apps and download clients automatically.
-#    cleanuparr:
-#        image: ghcr.io/cleanuparr/cleanuparr:latest
-#        container_name: cleanuparr
-#        environment:
-#            PORT: "11011"
-#            TZ: ${TZ}
-#            PUID: ${PUID}
-#            PGID: ${PGID}
-#        volumes:
-#            - ./cleanuparr:/config
-#        labels:
-#            - "traefik.enable=true"
-#            - "traefik.http.routers.cleanuparr.rule=Host(`cleanuparr.${DOMAIN:-valdeze.ch}`)"
-#            - "traefik.http.routers.cleanuparr.entrypoints=websecure"
-#            - "traefik.http.routers.cleanuparr.tls=true"
-#            - "traefik.http.routers.cleanuparr.tls.certresolver=cloudflare"
-#            - "traefik.http.services.cleanuparr.loadbalancer.server.port=11011"
-#        networks:
-#            - MediaServer
-#        restart: unless-stopped
-
     # ===========================================================================
     # 5. DISCOVERY & REQUESTS
     # ===========================================================================
 
-    # --- suggestarr --------------------------------------------------------------
-    # Recommends new movies/shows (based on what's already in the library or
-    # being watched) and can auto-submit them as requests - a discovery layer
-    # on top of Sonarr/Radarr/Overseerr.
+    # --- suggestarr ------------------------------------------------------------
     suggestarr:
         image: ciuse99/suggestarr:latest
         container_name: SuggestArr
+        security_opt:
+            - no-new-privileges:true
         restart: unless-stopped
-        # Not published on the host (2026-11-24 network hardening): reached
-        # only through Traefik (suggestarr.${DOMAIN}), see labels below.
         volumes:
             - ./Suggestarr/config_files:/app/config/config_files
         environment:
             <<: *env_common
-            # Optional: only needed if something goes wrong and you need to inspect deeper
             LOG_LEVEL: ${LOG_LEVEL:-info}
-            # Optional: customize the port (defaults to 5000 if not set)
             SUGGESTARR_PORT: ${SUGGESTARR_PORT:-5000}
         labels:
             - "traefik.enable=true"
@@ -617,13 +411,13 @@ services:
         networks:
             - MediaServer
 
-    # --- overseerr -----------------------------------------------------------
-    # User-facing request portal: household/friends browse and request
-    # movies/shows here, and Overseerr forwards approved requests to
-    # Sonarr/Radarr automatically. (Image is the community "seerr-team" fork.)
+    # --- overseerr -------------------------------------------------------------
+    # User-facing request portal (seerr-team fork).
     overseerr:
         image: ghcr.io/seerr-team/seerr:latest
         container_name: overseerr
+        security_opt:
+            - no-new-privileges:true
         environment:
             <<: *env_common
         volumes:
@@ -639,25 +433,15 @@ services:
             - MediaServer
         restart: unless-stopped
 
-    # --- musicseerr ------------------------------------------------
-    # This is DroppedNeedle (image below) acting as the music request portal.
-    # It drives slskd directly over its HTTP API - no Lidarr involved. The
-    # library mount is read-write since it moves imported files into it.
-    # SLSKD_DOWNLOADS_PATH + the dedicated volume below point it at slskd's
-    # actual completed-downloads folder (slskd itself is configured, via its
-    # own remote-config UI, to write completed downloads to
-    # /data/media/downloads/slskd/complete - i.e. host
-    # /home/tuckeraa/media/downloads/slskd/complete).
-    #
-    # NOTE (Pangolin migration): this used to also have a separate
-    # Pangolin resource (musicrequest.valdeze.ch) for Spotify OAuth
-    # redirects, in addition to this Traefik route. That external
-    # resource has been dropped -- internal-only via Traefik now.
-    # Spotify OAuth login for this app will need the VPN (split-
-    # tunneled *.valdeze.ch) to complete the redirect.
+    # --- musicseerr ------------------------------------------------------------
+    # DroppedNeedle acting as the music request portal, driving slskd via its
+    # HTTP API. Music library mount narrowed to /home/tuckeraa/media/library/music
+    # to match Navidrome.
     musicseerr:
         image: ghcr.io/droppedneedle/droppedneedle:latest
         container_name: musicseerr
+        security_opt:
+            - no-new-privileges:true
         environment:
             <<: *env_common
             PORT: "8688"
@@ -672,7 +456,7 @@ services:
         volumes:
             - ./musicseerr/config:/app/config
             - ./musicseerr/cache:/app/cache
-            - /home/tuckeraa/media:/data/media/music
+            - /home/tuckeraa/media/library/music:/data/media/music
             - /home/tuckeraa/media/downloads/slskd/complete:/data/downloads/slskd
         networks:
             - MediaServer
@@ -683,44 +467,16 @@ services:
     # ===========================================================================
 
     # --- jellyfin --------------------------------------------------------------
-    # Media server / playback frontend for the whole library, with NVIDIA GPU
-    # transcoding enabled. Two Traefik routers share one upstream service so
-    # the same container can serve two "sites":
-    #      - `media.${DOMAIN:-valdeze.ch}`            -> normal access, no extra headers.
-    #      - `guestmedia.${DOMAIN:-valdeze.ch}` -> guest access; the
-    #          `jellyfin-guest-auth` middleware injects an
-    #          `X-Forwarded-User: Guest` header on every request, which must match
-    #          Jellyfin's Header Auth plugin configuration exactly to work.
-    #
-    # Key options:
-    #      NVIDIA_VISIBLE_DEVICES / NVIDIA_DRIVER_CAPABILITIES - expose the host
-    #          GPU inside the container for hardware transcoding; paired with the
-    #          `deploy.resources.reservations.devices` block requesting the GPU.
-    #      ports 7359/udp - Jellyfin's client auto-discovery broadcast, which
-    #          Traefik can't proxy (it's UDP, not HTTP), so it stays published
-    #          directly on the host. HTTP itself (8096) is now served exclusively
-    #          through Traefik and is not published. 1900/udp (DLNA/SSDP) is NOT
-    #          published: no DLNA plugin is installed, and Home Assistant (host
-    #          network) binds 1900 for SSDP, which blocked Jellyfin from starting
-    #          whenever HA came up first.
-    #      networks - attached to BOTH MediaServer and shared-services: the
-    #          `traefik.docker.network=shared-services` label pins Traefik to reach
-    #          Jellyfin over that second network specifically, so both must be
-    #          present for routing to work.
+    # Media server with NVIDIA GPU transcoding and normal + guest Traefik routers.
     jellyfin:
-#        build:
-#            context: .
-#            dockerfile: Dockerfile.jellyfin
-#        image: servarr-jellyfin:local
-#        container_name: jellyfin
         image: lscr.io/linuxserver/jellyfin:latest
         container_name: jellyfin
+        security_opt:
+            - no-new-privileges:true
         environment:
             <<: *env_common
-#            JELLYFIN_PublishedServerUrl: "https://media.valdeze.ch"
             NVIDIA_VISIBLE_DEVICES: all
             NVIDIA_DRIVER_CAPABILITIES: compute,video,utility
-
         deploy:
             resources:
                 reservations:
@@ -728,59 +484,39 @@ services:
                         - driver: nvidia
                           count: 1
                           capabilities: [gpu]
-
         volumes:
             - ./jellyfin:/config
             - ./jellyfin/custom-cont-init.d:/custom-cont-init.d:ro
             - /home/tuckeraa/media:/data/media
-
-        # HTTP (8096) is now served exclusively through Traefik - only the UDP
-        # discovery ports (which Traefik can't proxy) remain published to the host.
         ports:
             - "7359:7359/udp"
-
         labels:
             - "traefik.enable=true"
             - "traefik.docker.network=shared-services"
-
-            # Shared upstream
             - "traefik.http.services.jellyfin-svc.loadbalancer.server.port=8096"
-
-            # Normal site: no identity header injected
             - "traefik.http.routers.jellyfin.rule=Host(`media.${DOMAIN:-valdeze.ch}`)"
             - "traefik.http.routers.jellyfin.entrypoints=websecure"
             - "traefik.http.routers.jellyfin.tls=true"
             - "traefik.http.routers.jellyfin.tls.certresolver=cloudflare"
             - "traefik.http.routers.jellyfin.service=jellyfin-svc"
-
-            # Guest site: inject identity header on every upstream request
             - "traefik.http.routers.jellyfin-guest.rule=Host(`guestmedia.${DOMAIN:-valdeze.ch}`)"
             - "traefik.http.routers.jellyfin-guest.entrypoints=websecure"
             - "traefik.http.routers.jellyfin-guest.tls=true"
             - "traefik.http.routers.jellyfin-guest.tls.certresolver=cloudflare"
             - "traefik.http.routers.jellyfin-guest.service=jellyfin-svc"
             - "traefik.http.routers.jellyfin-guest.middlewares=jellyfin-guest-auth"
-
-            # Must match the Header Auth plugin configuration exactly
             - "traefik.http.middlewares.jellyfin-guest-auth.headers.customrequestheaders.X-Forwarded-User=Guest"
-
-        # NOTE: the label above pins Traefik to reach jellyfin via
-        # "shared-services", so jellyfin is attached to both networks here (it
-        # was previously only on MediaServer, which would have made that label
-        # ineffective).
         networks:
             - MediaServer
             - shared-services
-
         restart: unless-stopped
 
-
-    # --- navidrome -------------------------------------------------
-    # Dedicated music streaming server (Subsonic-compatible API), as an
-    # alternative to using Jellyfin for music playback.
+    # --- navidrome -------------------------------------------------------------
     navidrome:
         image: deluan/navidrome:latest
         container_name: navidrome
+        security_opt:
+            - no-new-privileges:true
         user: ${PUID}:${PGID}
         labels:
             - "traefik.enable=true"
@@ -800,12 +536,12 @@ services:
             - ./cache/navidrome:/cache
             - /home/tuckeraa/media/library/music:/music:ro
 
-    # --- picard ----------------------------------------------------
-    # MusicBrainz Picard, web-accessible (jlesage's noVNC-wrapped image), for
-    # manually tagging/fixing music metadata.
+    # --- picard ----------------------------------------------------------------
     picard:
         image: jlesage/musicbrainz-picard:latest
         container_name: picard
+        security_opt:
+            - no-new-privileges:true
         environment:
             USER_ID: ${PUID}
             GROUP_ID: ${PGID}
@@ -826,12 +562,11 @@ services:
         restart: unless-stopped
 
     # --- jellystat-db ----------------------------------------------------------
-    # Postgres database backing Jellystat below. Kept as its own container
-    # because that's how upstream Jellystat expects to be run; no Traefik
-    # labels since nothing needs to reach it except the jellystat container.
     jellystat-db:
         image: postgres:15.2
         container_name: jellystat-db
+        security_opt:
+            - no-new-privileges:true
         environment:
             <<: *env_common
             POSTGRES_USER: ${JELLYSTAT_POSTGRES_USER}
@@ -842,18 +577,12 @@ services:
             - MediaServer
         restart: unless-stopped
 
-    # --- jellystat ---------------------------------------------------------------
-    # Watch-history / usage statistics dashboard for Jellyfin (per-user
-    # plays, most-watched, activity over time) - reads from the Jellyfin API
-    # and stores its own history in the jellystat-db postgres instance above.
-    #
-    # Key options:
-    #      POSTGRES_IP/PORT    - point at the jellystat-db service by container name.
-    #      JWT_SECRET                  - signs Jellystat's own login sessions; generate a
-    #                                                long random string, unrelated to Jellyfin's auth.
+    # --- jellystat -------------------------------------------------------------
     jellystat:
         image: cyfershepard/jellystat:latest
         container_name: jellystat
+        security_opt:
+            - no-new-privileges:true
         environment:
             <<: *env_common
             POSTGRES_USER: ${JELLYSTAT_POSTGRES_USER}
@@ -880,19 +609,12 @@ services:
     # 7. LIVE TV
     # ===========================================================================
 
-    # --- dispatcharr ---------------------------------------------------------
-    # IPTV/live-TV proxy and EPG manager (stream tuning, channel mapping),
-    # exposed to Jellyfin/clients as a Live TV source. Runs its own bundled
-    # Redis + Celery worker in "aio" (all-in-one) mode, with GPU access
-    # reserved for stream transcoding.
-    #
-    # Key options:
-    #      DISPATCHARR_ENV=aio    - runs web + worker + Redis in one container
-    #                                                    instead of separate services.
-    #      deploy.resources.limits - hard caps this container at 2 GB RAM / 2 CPUs.
+    # --- dispatcharr -----------------------------------------------------------
     dispatcharr:
         image: ghcr.io/dispatcharr/dispatcharr:latest
         container_name: dispatcharr
+        security_opt:
+            - no-new-privileges:true
         restart: unless-stopped
         networks:
             - MediaServer
@@ -927,17 +649,7 @@ services:
     # ===========================================================================
 
     # --- rclone-webgui ---------------------------------------------------------
-    # Runs `rclone rcd` with its web GUI enabled, for managing/mounting remote
-    # cloud storage (e.g. as an extra media source) with a local disk cache.
-    #
-    # Key options:
-    #      cap_add: SYS_ADMIN + /dev/fuse + apparmor:unconfined - required for
-    #          rclone to mount remotes as FUSE filesystems inside the container.
-    #      media volume `:shared`          - propagates mounts made inside the
-    #          container back out to the host/other containers sharing that mount
-    #          namespace.
-    #      --transfers / --checkers / --buffer-size / --fast-list / --s3-* -
-    #          throughput tuning flags for the rclone remote-control daemon.
+    # Requires SYS_ADMIN, /dev/fuse, and apparmor:unconfined for FUSE mounts.
     rclone-webgui:
         image: rclone/rclone:latest
         container_name: rclone-webgui
@@ -981,66 +693,17 @@ services:
             - MediaServer
         restart: unless-stopped
 
-    # --- filestash DEPRECATED-------------------------------------------------------------
-    # Web-based file browser/manager for the media directory (and, potentially,
-    # other backends Filestash supports) - handy for quick manual file
-    # operations without SSH/SFTP.
-#    filestash:
-#        image: machines/filestash:latest
-#        container_name: filestash
-#        environment:
-#            TZ: ${TZ}
-#            APPLICATION_URL: ""
-#        labels:
-#            - "traefik.enable=true"
-#            - "traefik.http.routers.filestash.rule=Host(`filestash.${DOMAIN:-valdeze.ch}`)"
-#            - "traefik.http.routers.filestash.entrypoints=websecure"
-#            - "traefik.http.routers.filestash.tls=true"
-#            - "traefik.http.routers.filestash.tls.certresolver=cloudflare"
-#            - "traefik.http.services.filestash.loadbalancer.server.port=8334"
-#        volumes:
-#            - ./filestash:/app/data/state
-#            - /home/tuckeraa/media:/mnt/media
-#        networks:
-#            - MediaServer
-#        restart: unless-stopped
-
     # ===========================================================================
     # 9. DASHBOARD
     # ===========================================================================
 
-    # --- arr-dashboard -----------------------------------------------------------
-    # Unified management UI for the *arr apps (github.com/Kha-kis/arr-dashboard),
-    # including TRaSH Guides sync. Complements Homepage below (which is a
-    # read-only launcher with widgets) rather than replacing it.
-    #
-    # Instances are added in its own web UI after first start, using the internal container URLs - http://sonarr:8989, http://radarr:7878,
-    # http://prowlarr:9696 - plus each app's API key. Those keys are stored
-    # encrypted in ./arr-dashboard/prod.db (SQLite) with the encryption key
-    # auto-generated into ./arr-dashboard/secrets.json on first start, so there
-    # is nothing to put in .env. Losing secrets.json makes the stored API keys
-    # undecryptable - it is covered by the Duplicati mount for this directory.
-    #
-    # Login: the first visit lands on /setup and creates the admin account
-    # (password or OIDC). OIDC against Authentik is configured in the web UI
-    # (Settings -> Auth), not through env vars; the redirect URI to register in
-    # Authentik is https://arr-dashboard.${DOMAIN}/auth/oidc/callback.
-    #
-    # Key options:
-    #      APP_URL                          - public URL, used to build OIDC callback URLs
-    #                                                    (defaults to http://localhost:3000, which is
-    #                                                    wrong behind Traefik).
-    #      WEBAUTHN_RP_ID/ORIGIN  - bare hostname / full origin for passkey login;
-    #                                                    must match the URL in the browser.
-    #      stop_grace_period          - 120s, taken from upstream's compose file.
-    #      deploy.resources.limits - upstream's 3 GB cap, a circuit breaker against
-    #                                                    a runaway process rather than a tight limit.
-    #
-    # Not published on the host: reached only through Traefik on port 3000 (the
-    # API on 3001 is internal and proxied by the web server).
+    # --- arr-dashboard ---------------------------------------------------------
+    # Unified *arr management UI (github.com/Kha-kis/arr-dashboard).
     arr-dashboard:
         image: khak1s/arr-dashboard:latest
         container_name: arr-dashboard
+        security_opt:
+            - no-new-privileges:true
         environment:
             PUID: ${PUID}
             PGID: ${PGID}
@@ -1066,24 +729,14 @@ services:
                     memory: 3g
         restart: unless-stopped
 
-    # --- homepage ----------------------------------------------------------------
-    # Single-page dashboard (gethomepage.dev) with live widgets - queue counts,
-    # download speed, disk space, etc. - pulled from each service's own API, so
-    # you don't have to bounce between a dozen subdomains to check on things.
-    # Config (services.yaml, widgets.yaml, etc.) lives entirely in
-    # ./homepage/config and is edited by hand or through the UI.
-    #
-    # Key options:
-    #      HOMEPAGE_ALLOWED_HOSTS - must include whatever hostname you reach it on
-    #                                                        (Homepage rejects requests with an unrecognized
-    #                                                        Host header), kept in sync with DOMAIN.
-    #      docker.sock mount              - read-only, lets Homepage auto-discover
-    #                                                        containers and their labels for status/widgets;
-    #                                                        omit it if you'd rather configure everything by
-    #                                                        hand in services.yaml.
+    # --- homepage --------------------------------------------------------------
+    # Single-page dashboard (gethomepage.dev). Configured via ./homepage/config
+    # without mounting docker.sock.
     homepage:
         image: ghcr.io/gethomepage/homepage:latest
         container_name: homepage
+        security_opt:
+            - no-new-privileges:true
         environment:
             <<: *env_common
             HOMEPAGE_ALLOWED_HOSTS: home.${DOMAIN:-valdeze.ch}
