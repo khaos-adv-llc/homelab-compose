@@ -676,9 +676,7 @@ services:
             - "traefik.http.routers.rclone-webgui.tls.certresolver=cloudflare"
             - "traefik.http.services.rclone-webgui.loadbalancer.server.port=5572"
         command: >
-            rcd
-            --rc-web-gui
-            --rc-web-gui-no-open-browser
+            gui
             --rc-addr=:5572
             --rc-user=${RCLONE_USER}
             --rc-pass=${RCLONE_PASS}
@@ -691,6 +689,7 @@ services:
             --s3-chunk-size=64M
             --s3-upload-concurrency=8
             --log-level=INFO
+
         networks:
             - MediaServer
         restart: unless-stopped
