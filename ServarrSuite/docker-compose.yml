@@ -677,7 +677,8 @@ services:
             - "traefik.http.services.rclone-webgui.loadbalancer.server.port=5572"
         command: >
             gui
-            --rc-addr=:5572
+            --addr=:5572
+            --no-open-browser
             --rc-user=${RCLONE_USER}
             --rc-pass=${RCLONE_PASS}
             --rc-serve
@@ -689,6 +690,7 @@ services:
             --s3-chunk-size=64M
             --s3-upload-concurrency=8
             --log-level=INFO
+
 
         networks:
             - MediaServer
