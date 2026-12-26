@@ -45,12 +45,12 @@ networks your LDAP-speaking clients need to reach it on.
 
 - `.env.example` lists an `AUTHENTIK_TAG` variable that isn't actually
   referenced anywhere in this stack's `docker-compose.yml` (the image tag
-  is hardcoded as `2026.8.2`) — a leftover from an earlier template rather
+  is hardcoded there) — a leftover from an earlier template rather
   than something you need to fill in. (A near-identical stray
   `AUTHENTIK_TAG` was caught and dropped from `Authentik/`'s own
   `.env.example` during the initial repo build; this one in
   `AuthentikOutpost/` appears to be the same kind of leftover and is worth
   cleaning up the same way.)
-- The image tag (`2026.8.2`) is pinned, not tracking `latest` — bump it
+- The image tag is pinned, not tracking `latest` — bump it
   deliberately alongside Authentik core's own version, since outpost and
   core versions are expected to stay in step with each other.
