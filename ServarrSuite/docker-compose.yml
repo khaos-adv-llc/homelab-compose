@@ -270,8 +270,17 @@ services:
 
     # --- flaresolverr ----------------------------------------------------------
     # Headless-browser proxy solving Cloudflare/DDoS-Guard challenges for Prowlarr.
+    # Built from ./flaresolverr because upstream's image has an outdated Chromium
+    # (see README.md). Change the date in the tag to rebuild with new fixes.
     flaresolverr:
-        image: ghcr.io/flaresolverr/flaresolverr:latest
+        build:
+            # A Git URL, not ./flaresolverr: Arcane only syncs this compose file.
+            context: https://github.com/khaos-adv-llc/homelab-compose.git#main:ServarrSuite/flaresolverr
+            pull: true
+            no_cache: true
+        image: flaresolverr-patched:3.5.2-20261226
+        # Build only when this tag is missing, not on every deploy.
+        pull_policy: missing
         container_name: flaresolverr
         security_opt:
             - no-new-privileges:true
