@@ -184,7 +184,7 @@ there's no internal-only alias, so don't invent one.
 | [`ReactiveResume`](./ReactiveResume/README.md) | Resume builder, own Postgres + Redis + S3 storage |
 | [`ServarrSuite`](./ServarrSuite/README.md) | The full *arr/download/playback/backup stack — ~28 services, including Duplicati |
 | [`scripts`](./scripts/README.md) | `render-env.sh` and the systemd unit/timer that drive it |
-| [`Traefik`](./Traefik/README.md) | Traefik v3.6 + `socket-proxy` + Authentik's forward-auth outpost |
+| [`Traefik`](./Traefik/README.md) | Traefik v3.8 + `socket-proxy` + Authentik's forward-auth outpost |
 | [`Trek`](./Trek/README.md) | A hardened Node.js app (purpose not fully documented — see its README) |
 | [`YTzero`](./YTzero/README.md) | A YouTube-related app, OIDC via Authentik |
 

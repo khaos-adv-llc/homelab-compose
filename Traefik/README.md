@@ -1,6 +1,6 @@
 # Traefik
 
-[Traefik](https://traefik.io/) v3.6 is the reverse proxy and TLS
+[Traefik](https://traefik.io/) v3.8 is the reverse proxy and TLS
 terminator for this entire homelab. Every internal and external hostname
 (`*.internal.valdeze.ch`, `*.external.valdeze.ch`, and a handful of
 apex-domain hostnames) that's routed by Docker labels ultimately passes
