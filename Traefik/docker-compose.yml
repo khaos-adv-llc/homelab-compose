@@ -37,7 +37,7 @@ services:
             - /run
             - /tmp
     traefik:
-        image: traefik:v3.6
+        image: traefik:v3.8
         restart: unless-stopped
         depends_on:
             - socket-proxy
