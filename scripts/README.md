@@ -31,7 +31,7 @@ secret rotated in Infisical actually reaches the running stack.
 
 ```
 ./render-env.sh                    # render every stack listed in STACKS
-./render-env.sh SearXNG AirTrail   # render only the named stack(s)
+./render-env.sh Mealie AirTrail    # render only the named stack(s)
 ```
 
 - Requires the [Infisical CLI](https://infisical.com/docs/cli/overview)
@@ -44,14 +44,14 @@ secret rotated in Infisical actually reaches the running stack.
   ```
   sudo REPO_ROOT=/tmp/render-env-test ./render-env.sh
   ```
-- The `STACKS` array hardcodes the 18 real stack folder names (matching
+- The `STACKS` array hardcodes the real stack folder names (matching
   this repo's layout, Infisical's folder layout, and the real
   `/docker/<Name>` directory names on the host — all three are kept in
   sync deliberately). Passing stack names as positional arguments
   restricts a run to just those stacks, validated against the known list
   so a typo fails loudly rather than silently doing nothing.
-- A stack with no real secrets (e.g. `postgres`, `AdGuardHome`, `FileBrowser`,
-  `searxng`) still renders — just an empty or near-empty `.env` — which is
+- A stack with no real secrets (e.g. `postgres`, `AdGuardHome`, `FileBrowser`)
+  still renders — just an empty or near-empty `.env` — which is
   harmless and keeps every stack's render step identical.
 - On failure for a given stack, the script leaves that stack's existing
   `.env` untouched (logs a warning) rather than overwriting it with a

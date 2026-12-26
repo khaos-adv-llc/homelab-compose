@@ -15,19 +15,6 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
-  redis:
-    image: docker.io/library/redis:alpine
-    container_name: authentik-redis
-    restart: unless-stopped
-    command: --save 60 1 --loglevel warning
-    volumes:
-      - /docker/Authentik/redis:/data
-    healthcheck:
-      test: ["CMD-SHELL", "redis-cli ping | grep PONG"]
-      interval: 30s
-      timeout: 3s
-      retries: 5
-      start_period: 20s
   server:
     image: ghcr.io/goauthentik/server:2026.11.1
     container_name: authentik-server
@@ -37,7 +24,6 @@ services:
       AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY}
       # Required since 2026.11. Only seeds System > Settings > Base URL if unset.
       AUTHENTIK_WEB__BASE_URL: "https://auth.valdeze.ch"
-      AUTHENTIK_REDIS__HOST: redis
       AUTHENTIK_POSTGRESQL__HOST: postgresql
       AUTHENTIK_POSTGRESQL__USER: ${PG_USER}
       AUTHENTIK_POSTGRESQL__NAME: ${PG_DB}
@@ -57,8 +43,6 @@ services:
     depends_on:
       postgresql:
         condition: service_healthy
-      redis:
-        condition: service_healthy
     networks:
       default:
       shared-services:
@@ -73,7 +57,6 @@ services:
       AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY}
       # Required since 2026.11. Only seeds System > Settings > Base URL if unset.
       AUTHENTIK_WEB__BASE_URL: "https://auth.valdeze.ch"
-      AUTHENTIK_REDIS__HOST: redis
       AUTHENTIK_POSTGRESQL__HOST: postgresql
       AUTHENTIK_POSTGRESQL__USER: ${PG_USER}
       AUTHENTIK_POSTGRESQL__NAME: ${PG_DB}
@@ -94,8 +77,6 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
       postgresql:
-        condition: service_healthy
-      redis:
         condition: service_healthy
 
   postgresql-backup:

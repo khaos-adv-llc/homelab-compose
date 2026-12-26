@@ -6,7 +6,7 @@ Okta or Auth0. It's what lets apps that support OIDC (OpenID Connect, a
 standard protocol for delegating login to a separate identity provider)
 log users in against a single set of credentials, instead of every app
 maintaining its own username/password database. This folder is Authentik's
-**core app**: its own dedicated Postgres, a Redis instance, the `server`
+**core app**: its own dedicated Postgres, the `server`
 and `worker` processes, and a daily Postgres backup sidecar. Authentik's
 two outposts (LDAP and forward-auth/proxy) live in separate stacks — see
 `AuthentikOutpost/` and `Traefik/`.
@@ -39,11 +39,11 @@ lives in this compose file, it's stored in Authentik's own database.
   file** at all — see the gotcha below.
 - **Networks**: `server` attaches to `shared-services` under the alias
   `authentik-server` (so Traefik can reach it there), while `postgresql`
-  and `redis` deliberately have no explicit `networks:` entry and stay on
-  the project's own internal `default` network — only `worker` and
-  `server` need to reach them, and they're all in the same compose file.
-  Don't add `shared-services` to `postgresql`/`redis` "for consistency" —
-  they were deliberately kept off it.
+  deliberately has no explicit `networks:` entry and stays on the
+  project's own internal `default` network — only `worker`, `server` and
+  the backup sidecar need to reach it, and they're all in the same compose
+  file. Don't add `shared-services` to `postgresql` "for consistency" —
+  it was deliberately kept off it.
 - **Git Sync**: wired up like every other stack (per the top-level
   README's bootstrap order), full automated redeploy — Authentik isn't one
   of the two permanently-exempted stacks (`arcane`, `postgres`).

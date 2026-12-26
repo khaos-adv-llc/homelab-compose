@@ -171,7 +171,7 @@ there's no internal-only alias, so don't invent one.
 | [`AdGuardHome`](./AdGuardHome/README.md) | Network-wide DNS + ad/tracker blocking |
 | [`AirTrail`](./AirTrail/README.md) | Flight-tracking/travel app — the first stack migrated to Infisical-backed secrets |
 | [`arcane`](./arcane/README.md) | Arcane itself, the Docker-stack management UI that Git-syncs every stack from this repo |
-| [`Authentik`](./Authentik/README.md) | Authentik core (identity provider): Postgres + Redis + server + worker |
+| [`Authentik`](./Authentik/README.md) | Authentik core (identity provider): Postgres + server + worker |
 | [`AuthentikOutpost`](./AuthentikOutpost/README.md) | Authentik's LDAP outpost |
 | [`Cloudflared`](./Cloudflared/README.md) | Standalone Cloudflare Tunnel container — a deliberate standby/fallback path, not the primary external-access route |
 | [`EdgeGateway`](./EdgeGateway/README.md) | `newt` (Pangolin) — the primary external-access path |
@@ -184,7 +184,6 @@ there's no internal-only alias, so don't invent one.
 | [`ReactiveResume`](./ReactiveResume/README.md) | Resume builder, own Postgres + Redis + S3 storage |
 | [`ServarrSuite`](./ServarrSuite/README.md) | The full *arr/download/playback/backup stack — ~28 services, including Duplicati |
 | [`scripts`](./scripts/README.md) | `render-env.sh` and the systemd unit/timer that drive it |
-| [`searxng`](./searxng/README.md) | Self-hosted metasearch engine |
 | [`Traefik`](./Traefik/README.md) | Traefik v3.6 + `socket-proxy` + Authentik's forward-auth outpost |
 | [`Trek`](./Trek/README.md) | A hardened Node.js app (purpose not fully documented — see its README) |
 | [`YTzero`](./YTzero/README.md) | A YouTube-related app, OIDC via Authentik |
