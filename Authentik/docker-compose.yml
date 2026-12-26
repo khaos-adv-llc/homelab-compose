@@ -29,12 +29,14 @@ services:
       retries: 5
       start_period: 20s
   server:
-    image: ghcr.io/goauthentik/server:2026.8.7
+    image: ghcr.io/goauthentik/server:2026.11.1
     container_name: authentik-server
     restart: unless-stopped
     command: server
     environment:
       AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY}
+      # Required since 2026.11. Only seeds System > Settings > Base URL if unset.
+      AUTHENTIK_WEB__BASE_URL: "https://auth.valdeze.ch"
       AUTHENTIK_REDIS__HOST: redis
       AUTHENTIK_POSTGRESQL__HOST: postgresql
       AUTHENTIK_POSTGRESQL__USER: ${PG_USER}
@@ -63,12 +65,14 @@ services:
         aliases:
           - authentik-server
   worker:
-    image: ghcr.io/goauthentik/server:2026.8.7
+    image: ghcr.io/goauthentik/server:2026.11.1
     container_name: authentik-worker
     restart: unless-stopped
     command: worker
     environment:
       AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY}
+      # Required since 2026.11. Only seeds System > Settings > Base URL if unset.
+      AUTHENTIK_WEB__BASE_URL: "https://auth.valdeze.ch"
       AUTHENTIK_REDIS__HOST: redis
       AUTHENTIK_POSTGRESQL__HOST: postgresql
       AUTHENTIK_POSTGRESQL__USER: ${PG_USER}

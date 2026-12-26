@@ -67,7 +67,7 @@ services:
         tmpfs:
             - /tmp
     authentik-outpost:
-        image: ghcr.io/goauthentik/proxy:2026.8.7
+        image: ghcr.io/goauthentik/proxy:2026.11.1
         restart: unless-stopped
         environment:
             AUTHENTIK_HOST: "https://auth.valdeze.ch"
