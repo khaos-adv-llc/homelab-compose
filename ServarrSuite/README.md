@@ -97,6 +97,34 @@ If you're adding backup coverage for a newly-deployed stack anywhere in
 this repo, that means adding a source mount and a job **here**, in
 `ServarrSuite/docker-compose.yml`, not in the new stack's own folder.
 
+## Patched FlareSolverr
+
+`flaresolverr` is the one service here built from source rather than pulled.
+Upstream's newest image (v3.5.2, September 2026) contains Chromium 152 and a
+Brotli version with flaws known to be exploited, and this container's job is
+to open untrusted web pages. `flaresolverr/Dockerfile` takes that image and
+applies Debian's current security updates.
+
+- **Where it builds from**: this repo's `main` branch on GitHub. Git Sync only
+  copies the compose file to the host, so a local `./flaresolverr` build
+  folder wouldn't exist there.
+- **Built-in checks**: the build fails if the fixes are missing, if Chromium
+  and its driver don't match, or if the browser can't start.
+- **If a build fails**: Arcane stops before changing any container, so
+  everything keeps running, but no ServarrSuite change can deploy until it's
+  fixed. To avoid that, build the new tag on the host before merging:
+  `sudo docker build --pull --no-cache -t flaresolverr-patched:<tag> "https://github.com/khaos-adv-llc/homelab-compose.git#<branch>:ServarrSuite/flaresolverr"`.
+  Arcane then finds the image locally and doesn't build it again.
+- **Rebuilding (about monthly, or when a Chromium flaw is being exploited)**:
+  change the date in the image tag in `docker-compose.yml`. The new tag isn't
+  on the host yet, so the next deploy builds it. Nothing rebuilds it
+  automatically, and the image gets out of date like any other.
+- **Rolling back**: change the tag to an earlier date still on the host, or
+  replace the `build` block and `image` with
+  `image: ghcr.io/flaresolverr/flaresolverr:v3.5.2`.
+- **Going back to upstream**: do this once they publish an image newer than
+  v3.5.2 with a current Chromium, and delete `flaresolverr/`.
+
 ## Notes / gotchas
 
 - **`arr-dashboard` needs first-run setup in its own UI, not in `.env`.**
