@@ -68,6 +68,19 @@ wait for the provider. `env-cutover.sh` refuses to retire them.
    Auth and a **read-only** role on the Homelab project. Do not reuse
    `render-env-host`: separate identities can be revoked separately.
 
+5. Check that Infisical holds the values your containers are really using:
+
+   ```bash
+   sudo /home/tuckeraa/homelab-compose/scripts/env-cutover.sh drift AuthentikOutpost HomeAssistant EdgeGateway Duplicati ServarrSuite Authentik Traefik
+   ```
+
+   A container keeps the values it was created with, so an outdated value in
+   Infisical does no harm until something recreates the container. On
+   2026-12-28 that took `auth.valdeze.ch` offline: `newt` was recreated and
+   loaded an old `PANGOLIN_ENDPOINT`. Fix every `DRIFT` in Infisical before
+   redeploying that stack, and check that the environment selector says `prod`:
+   nothing reads `staging`.
+
 ## Phase 1: pilot with AuthentikOutpost
 
 It is one container with one secret and no stored data. While it restarts, only
@@ -99,8 +112,8 @@ logins that go through LDAP are affected.
 2. Press **Test Connection**. It must succeed and list `AUTHENTIK_TOKEN`.
    Then **Add Provider**.
 
-3. Retire the file. This checks Infisical against the current `.env`, records
-   salted fingerprints of the running containers, and moves `.env` to
+3. Retire the file. This checks Infisical against the current `.env` and the
+   running containers, records salted fingerprints of them, and moves `.env` to
    `/docker/.infisical/retired/`:
 
    ```bash
