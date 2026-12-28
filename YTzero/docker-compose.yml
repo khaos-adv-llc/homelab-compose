@@ -10,7 +10,7 @@ services:
             - YTZERO_AUTH_MODE=oidc
             - YTZERO_OIDC_ISSUER=${YTZERO_OIDC_ISSUER}
             - YTZERO_OIDC_CLIENT_ID=${YTZERO_OIDC_CLIENT_ID}
-            - YTZERO_OIDC_CLIENT_SECRET=${YTZERO_OIDC_CLIENT_SECRET}
+            - YTZERO_OIDC_CLIENT_SECRET=${YTZERO_OIDC_CLIENT_SECRET:?missing}
             - YTZERO_BASE_URL=https://yt.valdeze.ch
         volumes:
             - ./data:/data
