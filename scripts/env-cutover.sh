@@ -7,6 +7,7 @@
 #
 # Usage (on the Docker host, as root):
 #   env-cutover.sh collisions Stack [Stack ...]  # same name in several folders?
+#   env-cutover.sh drift Stack [Stack ...]  # would a redeploy load different values?
 #   env-cutover.sh check    <stack>   # is Infisical complete and up to date?
 #   env-cutover.sh retire   <stack>   # move .env aside; stop the timer rendering it
 #   env-cutover.sh retire   <stack> --no-redeploy  # stopped, or uses no variables
@@ -177,12 +178,53 @@ fingerprint() {
     done
 }
 
+# Every container of a stack, stopped ones included, with everything a compose
+# variable can reach. Raw lines first, because JSON escapes some characters.
+running_config() {
+    local id
+    for id in $(docker ps -aq --no-trunc --filter "label=com.docker.compose.project.working_dir=$REPO_ROOT/$1"); do
+        docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}{{range $k, $v := .Config.Labels}}{{println $v}}{{end}}{{range .Config.Cmd}}{{println .}}{{end}}' "$id"
+        docker inspect "$id"
+    done
+}
+
+# Compare Infisical with what the containers were created with. A container can
+# outlive a change to its .env, so a stale value stays hidden until a redeploy.
+cmd_drift() {
+    local s="$1" name line value bad=0
+    running_config "$s" > "$TMP/running"
+    [[ -s "$TMP/running" ]] || { echo "SKIPPED: $s has no containers to compare"; return 0; }
+    fresh "$s"
+    referenced_names "$s" '(:?[?-][^}]*)?' > "$TMP/used"
+    while IFS= read -r name; do
+        line="$(grep -m1 "^$name=" "$TMP/fresh/$s/.env" || true)"
+        value="${line#*=}"
+        case "$value" in
+            \'*\'|\"*\") value="${value:1:${#value}-2}" ;;
+            \'*|\"*) echo "  not compared (spans several lines): $name"; continue ;;
+        esac
+        if [[ -z "$value" ]]; then
+            echo "  note: missing or empty in Infisical /$s, so compose uses blank or its default: $name"
+            continue
+        fi
+        # Pattern comes from a pipe, so the value never appears in "ps".
+        grep -qF -f <(printf '%s\n' "$value") "$TMP/running" && continue
+        echo "  Infisical's value is not in any container: $name"
+        bad=1
+    done < "$TMP/used"
+    [[ "$bad" -eq 0 ]] || { echo "DRIFT: $s would get different values if redeployed"; return 1; }
+    echo "SAME: $s"
+}
+
 cmd_retire() {
     local s="$1" mode="${2:-}"
     [[ "$BOOTSTRAP" != *" $s "* ]] || die "$s must keep its local files (bootstrap stack)"
     [[ -f "$REPO_ROOT/$s/.env" ]] || die "$REPO_ROOT/$s/.env not found -- already retired?"
     [[ ! -e "$RETIRED_DIR/$s.env" ]] || die "$RETIRED_DIR/$s.env already exists -- purge or rollback first"
     cmd_check "$s" || die "fix the items above first; nothing was changed"
+    if [[ "$mode" != --no-redeploy && "${ALLOW_DRIFT:-}" != 1 ]]; then
+        cmd_drift "$s" || die "correct Infisical first, or rerun with ALLOW_DRIFT=1 if its values are the right ones; nothing was changed"
+    fi
 
     containers "$s" > "$TMP/ids"
     if [[ "$mode" == --no-redeploy ]]; then
@@ -270,6 +312,11 @@ cmd="${1:-}"
 [[ $# -eq 0 ]] || shift
 case "$cmd" in
     status) cmd_status ;;
+    drift)
+        [[ $# -ge 1 ]] || die "usage: $0 drift <stack> [<stack> ...]"
+        rc=0
+        for s in "$@"; do need_stack "$s"; cmd_drift "$s" || rc=1; done
+        exit "$rc" ;;
     collisions) [[ $# -ge 2 ]] || die "name at least two stacks"; cmd_collisions "$@" ;;
     retire)
         [[ $# -eq 1 || ( $# -eq 2 && "$2" == --no-redeploy ) ]] || die "usage: $0 retire <stack> [--no-redeploy]"
@@ -279,5 +326,5 @@ case "$cmd" in
         [[ $# -eq 1 ]] || die "usage: $0 $cmd <stack>"
         need_stack "$1"
         "cmd_$cmd" "$1" ;;
-    *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+    *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
