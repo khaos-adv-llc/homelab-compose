@@ -4,9 +4,9 @@ services:
     container_name: authentik-postgresql
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${PG_USER}
-      POSTGRES_PASSWORD: ${PG_PASS}
-      POSTGRES_DB: ${PG_DB}
+      POSTGRES_USER: ${PG_USER:?missing}
+      POSTGRES_PASSWORD: ${PG_PASS:?missing}
+      POSTGRES_DB: ${PG_DB:?missing}
     volumes:
       - /docker/Authentik/postgresql:/var/lib/postgresql/data
     healthcheck:
@@ -21,13 +21,13 @@ services:
     restart: unless-stopped
     command: server
     environment:
-      AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY}
+      AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY:?missing}
       # Required since 2026.11. Only seeds System > Settings > Base URL if unset.
       AUTHENTIK_WEB__BASE_URL: "https://auth.valdeze.ch"
       AUTHENTIK_POSTGRESQL__HOST: postgresql
-      AUTHENTIK_POSTGRESQL__USER: ${PG_USER}
-      AUTHENTIK_POSTGRESQL__NAME: ${PG_DB}
-      AUTHENTIK_POSTGRESQL__PASSWORD: ${PG_PASS}
+      AUTHENTIK_POSTGRESQL__USER: ${PG_USER:?missing}
+      AUTHENTIK_POSTGRESQL__NAME: ${PG_DB:?missing}
+      AUTHENTIK_POSTGRESQL__PASSWORD: ${PG_PASS:?missing}
       AUTHENTIK_EMAIL__HOST: ${AUTHENTIK_EMAIL__HOST}
       AUTHENTIK_EMAIL__PORT: ${AUTHENTIK_EMAIL__PORT}
       AUTHENTIK_EMAIL__USERNAME: ${AUTHENTIK_EMAIL__USERNAME}
@@ -54,13 +54,13 @@ services:
     restart: unless-stopped
     command: worker
     environment:
-      AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY}
+      AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY:?missing}
       # Required since 2026.11. Only seeds System > Settings > Base URL if unset.
       AUTHENTIK_WEB__BASE_URL: "https://auth.valdeze.ch"
       AUTHENTIK_POSTGRESQL__HOST: postgresql
-      AUTHENTIK_POSTGRESQL__USER: ${PG_USER}
-      AUTHENTIK_POSTGRESQL__NAME: ${PG_DB}
-      AUTHENTIK_POSTGRESQL__PASSWORD: ${PG_PASS}
+      AUTHENTIK_POSTGRESQL__USER: ${PG_USER:?missing}
+      AUTHENTIK_POSTGRESQL__NAME: ${PG_DB:?missing}
+      AUTHENTIK_POSTGRESQL__PASSWORD: ${PG_PASS:?missing}
       AUTHENTIK_EMAIL__HOST: ${AUTHENTIK_EMAIL__HOST}
       AUTHENTIK_EMAIL__PORT: ${AUTHENTIK_EMAIL__PORT}
       AUTHENTIK_EMAIL__USERNAME: ${AUTHENTIK_EMAIL__USERNAME}
@@ -88,9 +88,9 @@ services:
         condition: service_healthy
     environment:
       POSTGRES_HOST: postgresql
-      POSTGRES_DB: ${PG_DB}
-      POSTGRES_USER: ${PG_USER}
-      POSTGRES_PASSWORD: ${PG_PASS}
+      POSTGRES_DB: ${PG_DB:?missing}
+      POSTGRES_USER: ${PG_USER:?missing}
+      POSTGRES_PASSWORD: ${PG_PASS:?missing}
       SCHEDULE: "@daily"
       BACKUP_KEEP_DAYS: 7
       BACKUP_KEEP_WEEKS: 4

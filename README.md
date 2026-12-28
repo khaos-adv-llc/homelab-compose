@@ -80,6 +80,10 @@ so `render-env.sh` has to have run at least once, for that stack, before
 Git Sync is turned on for it. After that first run, both loops are free to
 update independently on their own schedules.
 
+**In progress:** stacks are moving from rendered `.env` files to Arcane's
+built-in Infisical provider, which keeps values in memory instead of on disk.
+See [`scripts/SECRETS-MIGRATION.md`](./scripts/SECRETS-MIGRATION.md).
+
 ## Why each major design decision was made
 
 **Traefik + `socket-proxy`, not a raw Docker socket mount.** Traefik needs

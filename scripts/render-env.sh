@@ -32,6 +32,7 @@ INFISICAL_PROJECT_ID="f067eba8-f3b1-4cd5-89c8-6425e81ca3b6"    # "Homelab" Secre
 INFISICAL_ENV="prod"                      # single environment is enough for a homelab
 INFISICAL_CLIENT_ID="cf4fd700-c720-4d2b-865b-e60f84f10122"    # render-env-host machine identity
 INFISICAL_CLIENT_SECRET_FILE="/docker/.infisical/client-secret.txt"  # mode 600, root-owned, never in git
+ARCANE_MANAGED_LIST="${ARCANE_MANAGED_LIST:-/docker/.infisical/arcane-managed}"  # written by env-cutover.sh
 
 # Folder name in this repo == folder name under $REPO_ROOT == Infisical
 # secrets path (/<stack>) -- all three now use the real on-host directory
@@ -80,7 +81,17 @@ if [[ $# -gt 0 ]]; then
         fi
     done
 else
-    TARGET_STACKS=("${STACKS[@]}")
+    # A bare run (what the hourly timer does) skips stacks that
+    # env-cutover.sh has handed to Arcane's Infisical provider. Naming a stack
+    # explicitly still renders it, which is the break-glass path.
+    TARGET_STACKS=()
+    for s in "${STACKS[@]}"; do
+        if [[ -f "$ARCANE_MANAGED_LIST" ]] && grep -qxF "$s" "$ARCANE_MANAGED_LIST"; then
+            echo "skipped $s (served by Arcane's provider)"
+            continue
+        fi
+        TARGET_STACKS+=("$s")
+    done
 fi
 
 if [[ ! -f "$INFISICAL_CLIENT_SECRET_FILE" ]]; then

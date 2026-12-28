@@ -72,7 +72,7 @@ services:
         environment:
             AUTHENTIK_HOST: "https://auth.valdeze.ch"
             AUTHENTIK_HOST_BROWSER: "https://auth.valdeze.ch"
-            AUTHENTIK_TOKEN: "${AUTHENTIK_OUTPOST_TOKEN}"
+            AUTHENTIK_TOKEN: "${AUTHENTIK_OUTPOST_TOKEN:?missing}"
             AUTHENTIK_LOG_LEVEL: "info"
         networks:
             - proxy_net

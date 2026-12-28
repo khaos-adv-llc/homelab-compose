@@ -5,7 +5,7 @@ services:
         restart: unless-stopped
         environment:
             AUTHENTIK_HOST: https://auth.valdeze.ch
-            AUTHENTIK_TOKEN: ${AUTHENTIK_TOKEN}
+            AUTHENTIK_TOKEN: ${AUTHENTIK_TOKEN:?missing}
             AUTHENTIK_INSECURE: "false"
         networks:
             MediaServer:

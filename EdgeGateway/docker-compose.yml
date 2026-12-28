@@ -26,9 +26,9 @@ services:
         restart: unless-stopped
 
         environment:
-            PANGOLIN_ENDPOINT: ${PANGOLIN_ENDPOINT}
-            NEWT_ID: ${NEWT_ID}
-            NEWT_SECRET: ${NEWT_SECRET}
+            PANGOLIN_ENDPOINT: ${PANGOLIN_ENDPOINT:?missing}
+            NEWT_ID: ${NEWT_ID:?missing}
+            NEWT_SECRET: ${NEWT_SECRET:?missing}
             # Talks to the scoped, read-only socket-proxy in ../SocketProxy
             # instead of mounting the host's real docker.sock.
             DOCKER_SOCKET: tcp://dashboard-socket-proxy:2375

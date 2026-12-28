@@ -15,6 +15,14 @@ Infisical. Three files:
   on a schedule (5 minutes after boot, then hourly, with `Persistent=true`
   so a missed run while the host was off still fires once it's back up).
 
+## Moving off rendered `.env` files
+
+Arcane can now read Infisical directly, so stacks are being moved off
+rendered files one at a time. [`SECRETS-MIGRATION.md`](./SECRETS-MIGRATION.md)
+is the runbook, and `env-cutover.sh` does the per-stack steps (`check`, `retire`,
+`verify`, `rollback`, `purge`, `status`), printing variable names but never
+values. The timer skips every stack listed in `/docker/.infisical/arcane-managed`.
+
 ## Why this exists
 
 Arcane's Git Sync keeps each stack's `docker-compose.yml` current from

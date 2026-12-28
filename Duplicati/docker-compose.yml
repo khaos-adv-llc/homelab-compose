@@ -51,8 +51,8 @@ services:
             PGID: ${PGID}
             TZ: ${TZ}
             UMASK: ${UMASK}
-            DUPLICATI__WEBSERVICE_PASSWORD: ${DUPLICATI_WEBUI_PASSWORD}
-            SETTINGS_ENCRYPTION_KEY: ${DUPLICATI_SETTINGS_ENCRYPTION_KEY}
+            DUPLICATI__WEBSERVICE_PASSWORD: ${DUPLICATI_WEBUI_PASSWORD:?missing}
+            SETTINGS_ENCRYPTION_KEY: ${DUPLICATI_SETTINGS_ENCRYPTION_KEY:?missing}
         volumes:
             - ./config:/config
             - ./backups:/backups
