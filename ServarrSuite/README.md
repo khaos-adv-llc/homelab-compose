@@ -125,6 +125,35 @@ applies Debian's current security updates.
 - **Going back to upstream**: do this once they publish an image newer than
   v3.5.2 with a current Chromium, and delete `flaresolverr/`.
 
+## Jellystat v2
+
+Jellystat moved to [JellyStat/Jellystat](https://github.com/JellyStat/Jellystat)
+in December 2026, and the old `cyfershepard/jellystat` image is no longer
+developed. v2 is a rewrite with a new database, so it isn't an in-place
+upgrade. Only watch history carries over; accounts, settings and API keys have
+to be set up again.
+
+1. **Before deploying v2**, open v1 and create a backup under Settings →
+   Backup, then download it. The deploy replaces v1, so do this first.
+   v2 only imports the Activity table, so if the backup fails, turn the other
+   tables off and try again. v1 can also say a backup failed when it was saved,
+   so check the file list.
+2. Check that `JELLYSTAT_JWT_SECRET` is at least 32 characters. v2 won't start
+   with a shorter one.
+3. Deploy, then go straight to `stats.${DOMAIN}` and finish the setup wizard.
+   Until an admin account exists, anyone who can reach the page can create it.
+   Add the same Jellyfin server v1 tracked, since history is matched by
+   server ID.
+4. Under Settings → Backups, upload the v1 file and restore it. Then run a full
+   sync so the history links up with the library.
+
+- **Where the data is**: v2 uses `./jellystat/db-v2` and
+  `./jellystat/backups-v2`. v1's `./jellystat/db` and
+  `./jellystat/backup-data` aren't touched, and can be deleted once the history
+  in v2 looks right.
+- **Rolling back**: revert the commit that introduced v2. v1 starts again on
+  its old data, without anything watched in the meantime.
+
 ## Notes / gotchas
 
 - **`arr-dashboard` needs first-run setup in its own UI, not in `.env`.**
