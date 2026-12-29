@@ -573,8 +573,10 @@ services:
         restart: unless-stopped
 
     # --- jellystat-db ----------------------------------------------------------
+    # Holds Jellystat v2's data. v1's old database (Postgres 15) is still in
+    # ./jellystat/db; v2 can't read it, so never mount it here.
     jellystat-db:
-        image: postgres:15.2
+        image: postgres:18
         container_name: jellystat-db
         security_opt:
             - no-new-privileges:true
@@ -582,36 +584,55 @@ services:
             <<: *env_common
             POSTGRES_USER: ${JELLYSTAT_POSTGRES_USER:?missing}
             POSTGRES_PASSWORD: ${JELLYSTAT_POSTGRES_PASSWORD:?missing}
+            POSTGRES_DB: jellystat
         volumes:
-            - ./jellystat/db:/var/lib/postgresql/data
+            # Postgres 18 images mount the parent folder, not .../data.
+            - ./jellystat/db-v2:/var/lib/postgresql
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready --dbname=$${POSTGRES_DB} --username=$${POSTGRES_USER}"]
+            interval: 10s
+            timeout: 5s
+            retries: 5
         networks:
             - MediaServer
         restart: unless-stopped
 
     # --- jellystat -------------------------------------------------------------
+    # v2, a rewrite of the archived cyfershepard/jellystat. See "Jellystat v2"
+    # in README.md for moving v1's watch history over.
     jellystat:
-        image: cyfershepard/jellystat:latest
+        image: ghcr.io/jellystat/jellystat-api-core:latest
         container_name: jellystat
         security_opt:
             - no-new-privileges:true
         environment:
             <<: *env_common
-            POSTGRES_USER: ${JELLYSTAT_POSTGRES_USER:?missing}
-            POSTGRES_PASSWORD: ${JELLYSTAT_POSTGRES_PASSWORD:?missing}
-            POSTGRES_IP: jellystat-db
-            POSTGRES_PORT: 5432
-            JWT_SECRET: ${JELLYSTAT_JWT_SECRET:?missing}
+            DB_HOST: jellystat-db
+            DB_PORT: 5432
+            DB_NAME: jellystat
+            DB_USERNAME: ${JELLYSTAT_POSTGRES_USER:?missing}
+            DB_PASSWORD: ${JELLYSTAT_POSTGRES_PASSWORD:?missing}
+            # Must be at least 32 characters or Jellystat won't start.
+            JWT_KEY: ${JELLYSTAT_JWT_SECRET:?missing}
         volumes:
-            - ./jellystat/backup-data:/app/backend/backup-data
+            - ./jellystat/backups-v2:/app/backups
         depends_on:
-            - jellystat-db
+            jellystat-db:
+                condition: service_healthy
+        healthcheck:
+            # The image has no curl/wget, so this uses bash's /dev/tcp.
+            test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /auth/config HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
+            interval: 30s
+            timeout: 10s
+            retries: 5
+            start_period: 30s
         labels:
             - "traefik.enable=true"
             - "traefik.http.routers.jellystat.rule=Host(`stats.${DOMAIN:-valdeze.ch}`)"
             - "traefik.http.routers.jellystat.entrypoints=websecure"
             - "traefik.http.routers.jellystat.tls=true"
             - "traefik.http.routers.jellystat.tls.certresolver=cloudflare"
-            - "traefik.http.services.jellystat.loadbalancer.server.port=3000"
+            - "traefik.http.services.jellystat.loadbalancer.server.port=8080"
         networks:
             - MediaServer
         restart: unless-stopped
