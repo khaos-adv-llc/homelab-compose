@@ -72,3 +72,58 @@ document.addEventListener('click', (e) => {
     for (const li of document.querySelectorAll('.places > li')) li.hidden = Boolean(cat.dataset.cat) && li.dataset.cat !== cat.dataset.cat;
   }
 });
+
+// The lamp. Only the latest wish is sent while one is on its way, and the page
+// isn't redrawn under a finger.
+const lamp = $('#lamp');
+if (lamp) {
+  const say = (text) => { $('#lamp-note').textContent = text; };
+  let touched = 0;
+  let sending = false;
+  let next = null;
+  const refresh = async ({ force = false } = {}) => {
+    const busy = () => sending || Date.now() - touched < 4000;
+    if (document.hidden || (!force && busy())) return;
+    const before = touched;
+    try {
+      const res = await fetch('api/lamp');
+      if (!res.ok) return;
+      const text = await res.text();
+      if (touched !== before || sending) return;
+      const focused = lamp.contains(document.activeElement) && document.activeElement.dataset.lamp;
+      lamp.innerHTML = text;
+      if (focused) $(`[data-lamp=${focused}]`, lamp)?.focus();
+    } catch { /* the next try may work */ }
+  };
+  const send = async (change) => {
+    touched = Date.now();
+    next = change;
+    if (sending) return;
+    sending = true;
+    let ok = true;
+    let redraw = false;
+    while (next) {
+      const now = next;
+      next = null;
+      redraw ||= 'on' in now;
+      try {
+        ok = (await fetch('api/lamp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(now) })).ok;
+      } catch { ok = false; }
+    }
+    sending = false;
+    say(ok ? '' : lamp.dataset.down);
+    // Lamps take a moment to report what they did.
+    if (redraw || !ok) setTimeout(refresh, 700, { force: true });
+  };
+  lamp.addEventListener('click', (e) => {
+    const button = e.target.closest('[role=switch]');
+    if (!button) return;
+    const on = button.getAttribute('aria-checked') !== 'true';
+    button.setAttribute('aria-checked', String(on));
+    send({ on });
+  });
+  lamp.addEventListener('input', () => { touched = Date.now(); });
+  lamp.addEventListener('change', (e) => { if (e.target.type === 'range') send({ [e.target.dataset.lamp]: Number(e.target.value) }); });
+  setInterval(refresh, 10_000);
+  document.addEventListener('visibilitychange', () => refresh());
+}

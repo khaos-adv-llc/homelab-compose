@@ -81,6 +81,7 @@ const en = {
   free: 'Free', closedToday: 'Closed today', season: (a, b) => `Open ${a} to ${b}`, closedOn: (d) => `Closed on ${d}`, onlyOn: (d) => `Only on ${d}`, website: 'Website', go: 'How to get there', noPlaces: 'Nothing here yet.',
   events: 'What’s on in Aarau', checkHours: 'Check opening times on the website before you set off.',
   // house
+  lampDown: 'The lamp isn’t answering right now.', lampFailed: 'The lamp didn’t respond. Try again in a moment.', lampOn: 'On', lampOff: 'Off', brightness: 'Brightness', dimBright: ['Dim', 'Bright'], warmth: 'Colour', warmCool: ['Warm', 'Cool'],
   houseTitle: 'Good to know', contact: 'Your host', emergency: 'Emergency numbers', numbers: [['112', 'All emergencies'], ['144', 'Ambulance'], ['117', 'Police'], ['118', 'Fire']],
   sources: 'Weather: Open-Meteo. Timetable and fares: transport.opendata.ch and opentransportdata.swiss. Fares are for one adult in 2nd class and not binding.',
 };
@@ -127,6 +128,7 @@ const de = {
   cats: { sights: 'Sehenswertes', outdoors: 'Draussen', food: 'Essen und Trinken', family: 'Für Familien', trip: 'Tagesausflüge' }, indoor: 'Drinnen', outdoor: 'Draussen',
   free: 'Gratis', closedToday: 'Heute geschlossen', season: (a, b) => `Offen ${a} bis ${b}`, closedOn: (d) => `Geschlossen: ${d}`, onlyOn: (d) => `Nur am ${d}`, website: 'Website', go: 'So kommst du hin', noPlaces: 'Hier gibt es noch nichts.',
   events: 'Veranstaltungen in Aarau', checkHours: 'Prüfe die Öffnungszeiten auf der Website, bevor du losgehst.',
+  lampDown: 'Die Lampe antwortet gerade nicht.', lampFailed: 'Die Lampe hat nicht reagiert. Versuch es gleich noch einmal.', lampOn: 'Ein', lampOff: 'Aus', brightness: 'Helligkeit', dimBright: ['Dunkler', 'Heller'], warmth: 'Lichtfarbe', warmCool: ['Warm', 'Kühl'],
   houseTitle: 'Gut zu wissen', contact: 'Deine Gastgeber', emergency: 'Notrufnummern', numbers: [['112', 'Alle Notfälle'], ['144', 'Sanität'], ['117', 'Polizei'], ['118', 'Feuerwehr']],
   sources: 'Wetter: Open-Meteo. Fahrplan und Preise: transport.opendata.ch und opentransportdata.swiss. Preise für eine erwachsene Person in der 2. Klasse, unverbindlich.',
 };
@@ -173,6 +175,7 @@ const fr = {
   cats: { sights: 'À voir', outdoors: 'En plein air', food: 'Manger et boire', family: 'En famille', trip: 'Excursions' }, indoor: 'À l’intérieur', outdoor: 'En plein air',
   free: 'Gratuit', closedToday: 'Fermé aujourd’hui', season: (a, b) => `Ouvert de ${a} à ${b}`, closedOn: (d) => `Fermé le ${d}`, onlyOn: (d) => `Seulement le ${d}`, website: 'Site web', go: 'Comment y aller', noPlaces: 'Rien ici pour l’instant.',
   events: 'Agenda d’Aarau', checkHours: 'Vérifiez les horaires sur le site web avant de partir.',
+  lampDown: 'La lampe ne répond pas pour le moment.', lampFailed: 'La lampe n’a pas réagi. Réessayez dans un instant.', lampOn: 'Allumée', lampOff: 'Éteinte', brightness: 'Luminosité', dimBright: ['Faible', 'Forte'], warmth: 'Teinte', warmCool: ['Chaude', 'Froide'],
   houseTitle: 'Bon à savoir', contact: 'Votre hôte', emergency: 'Numéros d’urgence', numbers: [['112', 'Toutes les urgences'], ['144', 'Ambulance'], ['117', 'Police'], ['118', 'Pompiers']],
   sources: 'Météo : Open-Meteo. Horaires et prix : transport.opendata.ch et opentransportdata.swiss. Prix pour un adulte en 2e classe, sans engagement.',
 };
@@ -219,6 +222,7 @@ const it = {
   cats: { sights: 'Da vedere', outdoors: 'All’aperto', food: 'Mangiare e bere', family: 'Per famiglie', trip: 'Gite' }, indoor: 'Al coperto', outdoor: 'All’aperto',
   free: 'Gratis', closedToday: 'Oggi chiuso', season: (a, b) => `Aperto da ${a} a ${b}`, closedOn: (d) => `Chiuso: ${d}`, onlyOn: (d) => `Solo: ${d}`, website: 'Sito web', go: 'Come arrivarci', noPlaces: 'Qui non c’è ancora nulla.',
   events: 'Eventi ad Aarau', checkHours: 'Controlla gli orari sul sito web prima di partire.',
+  lampDown: 'La lampada non risponde al momento.', lampFailed: 'La lampada non ha reagito. Riprova tra poco.', lampOn: 'Accesa', lampOff: 'Spenta', brightness: 'Luminosità', dimBright: ['Bassa', 'Alta'], warmth: 'Tonalità', warmCool: ['Calda', 'Fredda'],
   houseTitle: 'Buono a sapersi', contact: 'Chi ti ospita', emergency: 'Numeri di emergenza', numbers: [['112', 'Tutte le emergenze'], ['144', 'Ambulanza'], ['117', 'Polizia'], ['118', 'Pompieri']],
   sources: 'Meteo: Open-Meteo. Orari e prezzi: transport.opendata.ch e opentransportdata.swiss. Prezzi per un adulto in 2ª classe, non vincolanti.',
 };

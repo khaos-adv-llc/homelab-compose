@@ -34,6 +34,36 @@ export async function mockUnifi() {
   return m;
 }
 
+// Home Assistant with two lamps, a lock and an override.
+export async function mockHome() {
+  const m = { calls: [], mode: 'ok', states: {
+    'light.couch': { state: 'on', attributes: { friendly_name: 'Couch Lamp', supported_color_modes: ['color_temp', 'xy'], brightness: 128, color_temp_kelvin: 2700, min_color_temp_kelvin: 2202, max_color_temp_kelvin: 6535 } },
+    'light.bedroom': { state: 'off', attributes: { friendly_name: 'Bedroom', supported_color_modes: ['onoff'] } },
+    'lock.door': { state: 'locked', attributes: { friendly_name: 'Front Door' } },
+    'input_boolean.override': { state: 'off', attributes: { friendly_name: 'Couch Override' } },
+  } };
+  const server = http.createServer(async (req, res) => {
+    const data = await body(req);
+    if (m.mode === 'down') return req.socket.destroy();
+    if (req.headers.authorization !== 'Bearer ha-token') return json(res, 401, {});
+    if (req.url === '/api/states') return json(res, 200, Object.entries(m.states).map(([entity_id, s]) => ({ entity_id, ...s })));
+    const id = req.url.match(/^\/api\/states\/(.+)$/)?.[1];
+    if (id) return m.states[id] ? json(res, 200, { entity_id: id, ...m.states[id] }) : json(res, 404, {});
+    const service = req.url.match(/^\/api\/services\/(.+)$/)?.[1];
+    if (!service || req.method !== 'POST') return json(res, 404, {});
+    const call = JSON.parse(data);
+    m.calls.push([service, call]);
+    const target = m.states[call.entity_id];
+    target.state = service.endsWith('turn_off') ? 'off' : 'on';
+    if (call.brightness_pct) target.attributes.brightness = Math.round(call.brightness_pct * 2.55);
+    if (call.color_temp_kelvin) target.attributes.color_temp_kelvin = call.color_temp_kelvin;
+    return json(res, 200, []);
+  });
+  m.url = `http://127.0.0.1:${await listen(server)}`;
+  m.close = () => { server.closeAllConnections(); server.close(); };
+  return m;
+}
+
 export async function mockOidc() {
   const { publicKey, privateKey } = await jose.generateKeyPair('RS256');
   const jwk = { ...(await jose.exportJWK(publicKey)), kid: 'k', alg: 'RS256', use: 'sig' };

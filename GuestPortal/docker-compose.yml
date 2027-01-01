@@ -21,7 +21,7 @@ x-app: &app
         pull: true
     # Change the tag whenever GuestPortal/app changes; that is what triggers a
     # rebuild.
-    image: homelab-guest-portal:1.1.0
+    image: homelab-guest-portal:1.2.0
     pull_policy: missing
     restart: unless-stopped
     user: "1000:1000"
@@ -142,6 +142,11 @@ services:
             # Shared with Connect. Redeploy both after rotating it.
             UNIFI_API_KEY: ${CONNECT_UNIFI_API_KEY:?missing}
 
+            # Optional, for the lamp: without the token there is none. Home
+            # Assistant runs on the host's own network, so this stays on the host.
+            HOMEASSISTANT_URL: http://host.docker.internal:8123
+            HOMEASSISTANT_TOKEN: ${GUEST_PORTAL_HA_TOKEN:-}
+
             # Starting values; the admin page can change both.
             GUEST_WIFI_NAME: ${GUEST_PORTAL_WIFI_NAME:?missing}
             GUEST_HOME_STOP: ${GUEST_PORTAL_HOME_STOP:?missing}
@@ -150,6 +155,9 @@ services:
             - ./data:/data
             - door:/door
             - tls:/tls:ro
+
+        extra_hosts:
+            - "host.docker.internal:host-gateway"
 
         networks:
             - shared-services

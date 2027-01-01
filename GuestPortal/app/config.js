@@ -48,6 +48,8 @@ export function loadConfig(env = process.env) {
       fingerprint: get('UNIFI_TLS_FINGERPRINT'),
     },
     weather: { lat: get('WEATHER_LAT', '47.39'), lon: get('WEATHER_LON', '8.05') },
+    // Without a token there is no lamp, and everything else works as usual.
+    homeAssistant: get('HOMEASSISTANT_TOKEN') ? { url: get('HOMEASSISTANT_URL', 'http://host.docker.internal:8123').replace(/\/+$/, ''), token: get('HOMEASSISTANT_TOKEN') } : null,
     wifiName: get('GUEST_WIFI_NAME', 'Guest WiFi'),
     homeStop: null,
   };

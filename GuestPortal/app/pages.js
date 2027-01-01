@@ -81,6 +81,19 @@ ${key === 'hub' && html`<span class="soft">${L.rideTime(next.hub)}</span>`}</div
 ${rest.length > 0 && html`<p class="soft then">${rest.slice(0, 4).map((d) => html`<span>${f.clock(d.at)}</span>`)}</p>`}</li>`)}</ul>`;
 }
 
+// ---- The lamp --------------------------------------------------------------
+
+export function lampBlock(light, { lang }) {
+  const L = T[lang];
+  if (!light) return html`<p class="empty">${L.lampDown}</p>`;
+  const slide = (name, label, min, max, value, step, ends) => html`<div class="slide"><label for="lamp-${name}">${label}</label>
+<input type="range" id="lamp-${name}" data-lamp="${name}" class="${name}" min="${min}" max="${max}" step="${step}" value="${value}">
+<p class="soft" aria-hidden="true"><span>${ends[0]}</span><span>${ends[1]}</span></p></div>`;
+  return html`<button type="button" class="toggle" role="switch" data-lamp="on" aria-checked="${String(light.on)}" aria-labelledby="h-lamp"><span class="knob"></span><span class="when-on">${L.lampOn}</span><span class="when-off">${L.lampOff}</span></button>
+${light.on && light.brightness !== null && slide('brightness', L.brightness, 1, 100, light.brightness, 1, L.dimBright)}
+${light.on && light.kelvin !== null && slide('kelvin', L.warmth, light.min, light.max, light.kelvin, 1, L.warmCool)}`;
+}
+
 // ---- Tickets ---------------------------------------------------------------
 
 export const tripNote = (text) => html`<p class="empty" role="alert">${text}</p>`;
@@ -174,7 +187,7 @@ function join(state, error, L) {
 ${problem}<p class="soft" id="code-hint">${L.codeHint}</p><p class="soft">${L.privacy}</p></form>`;
 }
 
-export function page({ lang, state, error, settings, weather, board, places, guestUrl, today, preview }) {
+export function page({ lang, state, error, settings, weather, board, showLamp, light, places, guestUrl, today, preview }) {
   const L = T[lang];
   const f = fmt(lang);
   const inside = state === 'online' || state === 'away';
@@ -193,7 +206,8 @@ export function page({ lang, state, error, settings, weather, board, places, gue
 <div class="hello"><h1>${title}</h1><p class="intro">${pick(settings.intro, lang)}</p>
 ${inside ? html`<p class="status">${preview ? L.previewNow : state === 'online' ? L.onlineNow(settings.wifiName) : L.awayNow} ${state === 'online' && !preview && html`${L.keep} <strong>${address}</strong>`}</p>
 ${notice && html`<div class="notice">${lines(notice)}</div>`}` : join(state, error, L)}</div></div>
-${inside && html`<div class="guide"><section class="buses" aria-labelledby="h-bus"><div><h2 id="h-bus">${L.busTitle(settings.homeStop.name)}</h2><div id="buses">${busBlock(board, { lang, settings })}</div></div></section>
+${inside && html`<div class="guide">${showLamp && html`<section class="lamp" aria-labelledby="h-lamp"><h2 id="h-lamp">${pick(settings.lamp.name, lang)}</h2><div id="lamp" data-down="${L.lampFailed}">${lampBlock(light, { lang })}</div><p id="lamp-note" class="error" role="alert"></p></section>`}
+<section class="buses" aria-labelledby="h-bus"><div><h2 id="h-bus">${L.busTitle(settings.homeStop.name)}</h2><div id="buses">${busBlock(board, { lang, settings })}</div></div></section>
 <section class="tickets" id="tickets" aria-labelledby="h-trip"><h2 id="h-trip">${L.tripTitle}</h2><p>${L.tripIntro}</p>${tripForm(settings, L, today)}</section>
 <section class="todo" aria-labelledby="h-todo"><h2 id="h-todo">${L.placesTitle}</h2>${placesBlock(places, { lang, L, f, today, wet: Boolean(weather && isWet(weather.days[0])) })}</section>
 <section class="house" aria-labelledby="h-house"><h2 id="h-house">${L.houseTitle}</h2><div class="house-grid">${house && html`<div class="notes">${lines(house)}</div>`}
