@@ -22,9 +22,9 @@ const NOTICES = {
 // Only static text goes in here; nothing from the request is echoed back.
 const notice = ([, title, text, action]) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title}</title><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css"></head>
-<body><main class="page notice"><div class="plate"><h1>${title}</h1><p>${text}</p>
-<a class="button on-plate" href="/auth/login">${action}</a></div></main></body></html>`;
+<meta name="color-scheme" content="light dark"><title>${title}</title><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css"></head>
+<body><main class="notice"><div class="say"><img src="/icon.svg" alt="Connect" width="40" height="40"><h1>${title}</h1><p>${text}</p>
+<a class="button" href="/auth/login">${action}</a></div><div class="scene"><img src="/gateway.svg" alt=""></div></main></body></html>`;
 
 export function createApp({ cfg, db, profiles, auth, log = console }) {
   const app = express();
@@ -68,8 +68,8 @@ export function createApp({ cfg, db, profiles, auth, log = console }) {
   });
   vendor('/vendor/nacl.js', 'tweetnacl/nacl-fast.min.js');
   vendor('/vendor/qrcode.mjs', 'qrcode-generator/dist/qrcode.mjs');
-  vendor('/vendor/overpass.woff2', '@fontsource-variable/overpass/files/overpass-latin-wght-normal.woff2');
-  vendor('/vendor/overpass-ext.woff2', '@fontsource-variable/overpass/files/overpass-latin-ext-wght-normal.woff2');
+  vendor('/vendor/inter.woff2', '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2');
+  vendor('/vendor/inter-ext.woff2', '@fontsource-variable/inter/files/inter-latin-ext-wght-normal.woff2');
   app.use(express.static(path.join(here, 'public'), { index: false, cacheControl: false }));
 
   // ---- API ---------------------------------------------------------------
