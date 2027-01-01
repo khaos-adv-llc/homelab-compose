@@ -13,7 +13,7 @@ or renew any of them. The code is in [`app/`](./app).
 | Switch off access | Removes all of someone's devices and blocks their sign-in here |
 
 Devices expire after 90 days and people can have 5; both can be changed under
-Manage. An expired device is taken off the gateway, and renewing within 30 days
+Settings. An expired device is taken off the gateway, and renewing within 30 days
 brings it back unchanged. Renewing needs an Authentik login, so someone you
 remove from Authentik loses access at the next expiry. **To cut someone off at
 once, use Switch off access too**: disabling them in Authentik alone doesn't
@@ -148,9 +148,9 @@ Wi-Fi. On a Mac this covers Wi-Fi only, and the tunnel stays off on Ethernet.
 - **Private keys never reach the server.** The browser makes them; Connect only
   receives the public half. A lost profile can't be recovered, only replaced.
 - **It only deletes what it created**, matched by public key. Clients added by
-  hand in UniFi are listed under Manage and left alone.
+  hand in UniFi are listed under All devices and left alone.
 - **Removals survive outages.** They are recorded first and retried every minute
-  until the gateway confirms. Manage shows anything still waiting.
+  until the gateway confirms. All devices shows anything still waiting.
 - **The client's route list isn't a security boundary.** Anyone can edit their
   own profile, so the firewall rules above are what limits access.
 - **Its credentials are environment variables**, because that is what both
@@ -161,7 +161,7 @@ Wi-Fi. On a Mac this covers Wi-Fi only, and the tunnel stays off on Ethernet.
 ## Changing it
 
 UniFi doesn't document the API for VPN clients, so a Network update could break
-it. Connect then shows the error under Manage and refuses changes; existing
+it. Connect then shows administrators the error and refuses changes; existing
 devices keep working.
 
 ```bash

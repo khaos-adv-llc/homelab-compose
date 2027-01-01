@@ -31,7 +31,7 @@ services:
             pull: true
         # Change the tag whenever Connect/app changes; that is what triggers a
         # rebuild.
-        image: homelab-connect:1.1.0
+        image: homelab-connect:1.2.0
         pull_policy: missing
         container_name: connect
         restart: unless-stopped

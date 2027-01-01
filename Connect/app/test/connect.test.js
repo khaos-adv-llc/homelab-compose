@@ -254,7 +254,7 @@ test('login, permissions and cross-site protection over HTTP', async (t) => {
   const page = await go(`${cfg.baseUrl}/`, { headers: { cookie: mia.session } });
   assert.equal(page.status, 200);
   const assets = [...(await page.text()).matchAll(/(?:src|href)="(\/[^"]+\.\w+)"/g)].map((m) => m[1]);
-  for (const asset of [...assets, '/profile.js', '/vendor/qrcode.mjs', '/vendor/overpass-ext.woff2']) assert.equal((await go(cfg.baseUrl + asset)).status, 200, asset);
+  for (const asset of [...assets, '/profile.js', '/vendor/qrcode.mjs', '/vendor/inter-ext.woff2', '/gateway.svg']) assert.equal((await go(cfg.baseUrl + asset)).status, 200, asset);
   for (const secret of ['/server.js', '/db.js', '/../server.js', '/%2e%2e/server.js']) assert.equal((await go(cfg.baseUrl + secret)).status, 404, secret);
   assert.equal((await go(mia.callback, { headers: { cookie: mia.cookie } })).status, 400, 'a callback works once');
   const stolen = await login({ sub: 'mia', name: 'Mia', groups: ['users'] });

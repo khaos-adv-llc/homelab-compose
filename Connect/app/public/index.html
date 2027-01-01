@@ -2,45 +2,86 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1c1e21" media="(prefers-color-scheme: dark)">
 <title>Connect</title>
 <link rel="icon" href="/icon.svg">
-<link rel="preload" href="/vendor/overpass.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/vendor/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <script src="/vendor/nacl.js" defer></script>
 <script src="/app.js" type="module"></script>
 </head>
 <body>
-<header class="bar">
-  <nav id="nav" aria-label="Main" hidden>
-    <a href="#devices">My devices</a>
-    <a href="#manage">Manage</a>
-  </nav>
-  <div class="who"><span id="who"></span><button class="link" id="logout" type="button">Sign out</button></div>
+<header class="top">
+  <a class="brand" href="#devices"><img src="/icon.svg" alt="" width="24" height="24">Connect</a>
+  <p class="gateway" id="gateway" hidden></p>
+  <div class="who"><span id="who"></span><button class="button plain" id="logout" type="button">Sign out</button></div>
 </header>
-<main class="page" id="main" tabindex="-1"><p class="loading">Loading…</p></main>
-<div id="toast" role="status" aria-live="polite"></div>
+<nav id="nav" class="rail" aria-label="Main" hidden></nav>
+<main id="main" tabindex="-1"><p class="loading">Loading…</p></main>
+<div id="toast" role="status" aria-live="polite" popover="manual"></div>
 
-<dialog id="add" aria-labelledby="add-title">
+<dialog id="add" class="panel" aria-labelledby="add-title">
   <form id="add-form">
-    <h2 id="add-title">Add a device</h2>
-    <label class="field">Name
-      <input id="add-name" name="name" maxlength="32" required autocomplete="off" placeholder="Work laptop">
-    </label>
-    <fieldset>
-      <legend>What is it?</legend>
-      <div class="choices" id="platforms"></div>
-    </fieldset>
-    <p class="error" role="alert" hidden></p>
-    <div class="actions">
+    <header><h2 id="add-title">Add device</h2><button type="button" class="close" data-close aria-label="Close"></button></header>
+    <div class="body">
+      <label class="field">Name
+        <input id="add-name" name="name" maxlength="32" required autocomplete="off" placeholder="Work laptop">
+      </label>
+      <fieldset>
+        <legend>Device type</legend>
+        <div class="tiles" id="platforms"></div>
+      </fieldset>
+      <p class="error" role="alert" hidden></p>
+    </div>
+    <footer>
       <button type="button" class="button quiet" data-close>Cancel</button>
       <button class="button" type="submit">Add device</button>
-    </div>
+    </footer>
   </form>
 </dialog>
 
-<dialog id="confirm" aria-labelledby="confirm-title">
+<dialog id="detail" class="panel" aria-labelledby="detail-title">
+  <header><h2 id="detail-title" tabindex="-1"></h2><button type="button" class="close" data-close aria-label="Close"></button></header>
+  <div class="body" id="detail-body"></div>
+  <p class="error" role="alert" hidden></p>
+  <footer id="detail-actions"></footer>
+</dialog>
+
+<dialog id="result" class="panel" aria-labelledby="result-title">
+  <header><h2 id="result-title" tabindex="-1"></h2></header>
+  <div class="body">
+    <ol class="steps">
+      <li id="step-app"></li>
+      <li>
+        <span id="step-route">Choose what goes through home.</span>
+        <div class="segments" role="radiogroup" aria-labelledby="step-route">
+          <label><input type="radio" name="route" value="home" checked><span>Home services only</span></label>
+          <label><input type="radio" name="route" value="all"><span>All internet traffic</span></label>
+        </div>
+      </li>
+      <li id="step-auto">
+        <span id="step-auto-label">Choose when it connects.</span>
+        <div class="segments" role="radiogroup" aria-labelledby="step-auto-label" aria-describedby="auto-note">
+          <label><input type="radio" name="auto" value="yes"><span>Automatically</span></label>
+          <label><input type="radio" name="auto" value="no"><span>When I turn it on</span></label>
+        </div>
+        <p class="note" id="auto-note"></p>
+      </li>
+      <li id="step-load"></li>
+    </ol>
+    <div class="handover">
+      <div id="qr"></div>
+      <button type="button" class="button quiet" id="download">Download profile</button>
+    </div>
+    <p class="callout">This profile is the key to your home network and is shown only once. Don’t share it. If you lose it, choose Replace keys to get a new one.</p>
+  </div>
+  <footer><button type="button" class="button" id="result-done">I’ve set it up</button></footer>
+</dialog>
+
+<dialog id="confirm" class="modal" aria-labelledby="confirm-title">
   <h2 id="confirm-title"></h2>
   <p id="confirm-text"></p>
   <p class="error" role="alert" hidden></p>
@@ -48,35 +89,6 @@
     <button type="button" class="button quiet" data-close>Cancel</button>
     <button type="button" class="button" id="confirm-go"></button>
   </div>
-</dialog>
-
-<dialog id="result" aria-labelledby="result-title">
-  <h2 id="result-title" tabindex="-1"></h2>
-  <ol class="steps">
-    <li id="step-app"></li>
-    <li>
-      <span id="step-route">Choose what goes through home.</span>
-      <div class="choices two" role="radiogroup" aria-labelledby="step-route">
-        <label><input type="radio" name="route" value="home" checked><span>Home services only</span></label>
-        <label><input type="radio" name="route" value="all"><span>All internet traffic</span></label>
-      </div>
-    </li>
-    <li id="step-auto">
-      <span id="step-auto-label">Choose when it connects.</span>
-      <div class="choices two" role="radiogroup" aria-labelledby="step-auto-label" aria-describedby="auto-note">
-        <label><input type="radio" name="auto" value="yes"><span>Automatically</span></label>
-        <label><input type="radio" name="auto" value="no"><span>When I turn it on</span></label>
-      </div>
-      <p class="note" id="auto-note"></p>
-    </li>
-    <li id="step-load"></li>
-  </ol>
-  <div class="handover">
-    <div id="qr"></div>
-    <button type="button" class="button quiet" id="download">Download profile</button>
-  </div>
-  <p class="hint">This profile is the key to your home network and is shown only once. Don’t share it. If you lose it, choose Replace keys to get a new one.</p>
-  <div class="actions"><button type="button" class="button" id="result-done">I’ve set it up</button></div>
 </dialog>
 <noscript>Connect needs JavaScript, because your device’s keys are made in this browser.</noscript>
 </body>
