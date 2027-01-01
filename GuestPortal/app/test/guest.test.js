@@ -1,0 +1,380 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { loadConfig, subnet } from '../config.js';
+import { start } from '../server.js';
+import { createPasses, endOfDay } from '../passes.js';
+import { advise, sbbLink } from '../transit.js';
+import { bestDay } from '../weather.js';
+import { html, openState } from '../pages.js';
+import { LANGS, T, pickLang } from '../i18n.js';
+import { createDoor } from '../door.js';
+import { mockOidc, mockUnifi } from './mocks.js';
+
+const DAY = 86_400_000;
+const PHONE = '02:00:00:00:00:01';
+const quiet = { log() {}, error() {} };
+const lastDay = new Date(Date.now() + 3 * DAY).toISOString().slice(0, 10);
+
+// The public services, without the internet.
+function services(asked = []) {
+  const stop = (id, name) => ({ id, name });
+  const at = (clock) => `2030-01-07T${clock}:00+0100`;
+  const ride = { category: 'IR', number: '16', operator: 'SBB', passList: [{ station: stop('8502113', 'Aarau') }, { station: stop('8507000', 'Bern') }] };
+  const answers = {
+    forecast: { current: { temperature_2m: 4.4, weather_code: 3 }, daily: { time: Array.from({ length: 7 }, (_, i) => `2030-01-0${i + 1}`), weather_code: [61, 3, 3, 0, 3, 3, 3], temperature_2m_max: Array(7).fill(6), temperature_2m_min: Array(7).fill(1), precipitation_probability_max: [90, 40, 40, 0, 40, 40, 40] } },
+    stationboard: { stationboard: [] },
+    locations: { stations: [stop('8507000', 'Bern'), stop(null, 'Nowhere')] },
+    connections: { connections: [{ from: { station: stop('8502996', 'Aarau, Bahnhof'), departure: at('09:00') }, to: { station: stop('8507000', 'Bern'), arrival: at('10:00') }, transfers: 0,
+      sections: [{ journey: ride, departure: { station: stop('8502113', 'Aarau'), departure: at('09:00'), platform: '4' } }] }] },
+    fare: { fares: { '2nd': { full: 40, halfFare: 20 } } },
+  };
+  return async (url) => {
+    const name = new URL(url).pathname.split('/').pop();
+    asked.push(name);
+    return new Response(JSON.stringify(answers[name]), { headers: { 'content-type': 'application/json' } });
+  };
+}
+
+async function rig(t, env = {}) {
+  const gw = await mockUnifi();
+  const oidc = await mockOidc();
+  oidc.user = { sub: 'a', preferred_username: 'alex', groups: ['guest-admins'] };
+  const asked = [];
+  const cfg = loadConfig({
+    GUEST_LISTEN: '0', ADMIN_PORT: '0', DB_PATH: ':memory:', ADMIN_BASE_URL: 'http://admin.test', GUEST_URL: 'http://wifi.test', GUEST_SUBNET: '127.0.0.0/8',
+    OIDC_ISSUER: oidc.issuer, OIDC_CLIENT_ID: 'guests', OIDC_CLIENT_SECRET: 's', OIDC_ADMIN_GROUP: 'guest-admins', UNIFI_URL: gw.url, UNIFI_API_KEY: 'test-key', GUEST_HOME_STOP: '8502996 Aarau, Bahnhof', ...env,
+  });
+  const app = start(cfg, { fetch: services(asked), log: quiet });
+  const up = (s) => (s.listening ? null : new Promise((r) => { s.once('listening', r); }));
+  await Promise.all([up(app.guest), up(app.admin)]);
+  const guestUrl = `http://127.0.0.1:${app.guest.address().port}`;
+  const adminUrl = `http://127.0.0.1:${app.admin.address().port}`;
+  t.after(() => { app.stop(); gw.close(); oidc.close(); });
+  const pass = (extra) => app.passes.create({ name: 'Anna', lastDay, maxDevices: 2, ...extra }, 'test');
+  const go = (path, init) => fetch(guestUrl + path, { redirect: 'manual', ...init });
+  const connect = async (code) => (await go('/connect', { method: 'POST', body: new URLSearchParams({ code }) })).headers.get('location');
+  async function signIn() {
+    const jar = new Map();
+    const hop = async (url) => {
+      const res = await fetch(url, { redirect: 'manual', headers: { cookie: [...jar].map((c) => c.join('=')).join('; ') } });
+      for (const c of res.headers.getSetCookie()) { const [k, v] = c.split(';')[0].split('='); jar.set(k, v); }
+      return res;
+    };
+    const login = await hop(`${adminUrl}/auth/login`);
+    const back = await fetch(login.headers.get('location'), { redirect: 'manual' });
+    const res = await hop(back.headers.get('location').replace('http://admin.test', adminUrl));
+    const cookie = [...jar].map((c) => c.join('=')).join('; ');
+    const call = (path, body, origin = 'http://admin.test') => fetch(`${adminUrl}/api${path}`, {
+      headers: { cookie, ...(body ? { 'content-type': 'application/json', ...(origin ? { origin } : {}) } : {}) }, ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
+    });
+    return { res, call };
+  }
+  return { gw, oidc, asked, app, db: app.db, passes: app.passes, pass, go, connect, signIn, adminUrl };
+}
+
+// ---- Getting in ------------------------------------------------------------
+
+test('a guest with a code gets online until the end of their last day', async (t) => {
+  const { gw, go, connect, pass } = await rig(t);
+  gw.join('127.0.0.1', PHONE);
+  const redirect = await go('/guest/s/default/?id=02:00:00:00:00:99&url=http://example.com');
+  assert.equal(redirect.headers.get('location'), '/');
+  assert.match(await (await go('/')).text(), /name="code"/);
+  assert.equal(await connect(pass().code.toLowerCase().replace('-', ' ')), './');
+  const call = gw.calls.at(-1);
+  assert.deepEqual([call.cmd, call.mac], ['authorize-guest', PHONE]);
+  const minutes = (endOfDay(lastDay) - Date.now()) / 60_000;
+  assert.ok(call.minutes >= minutes && call.minutes <= minutes + 2);
+  assert.match(await (await go('/')).text(), /id="trip-form"/);
+});
+
+test('the device is the one that asked, whatever the redirect claimed', async (t) => {
+  const { gw, connect, pass, go } = await rig(t);
+  gw.join('127.0.0.1', PHONE);
+  gw.join('127.0.0.9', '02:00:00:00:00:99');
+  await go('/guest/s/default/?id=02:00:00:00:00:99');
+  await connect(pass().code);
+  assert.deepEqual(gw.calls.map((c) => c.mac), [PHONE]);
+});
+
+test('no code, no internet, and guessing is cut off', async (t) => {
+  const { gw, connect, pass } = await rig(t);
+  gw.join('127.0.0.1', PHONE);
+  assert.equal(await connect(''), './?error=empty');
+  for (let i = 0; i < 10; i++) assert.equal(await connect('BBBBCCCC'), './?error=wrong');
+  assert.equal(await connect(pass().code), './?error=slow');
+  assert.equal(gw.calls.length, 0);
+});
+
+test('a pass stops at its device limit, but not for a device it already has', async (t) => {
+  const { gw, passes, pass } = await rig(t);
+  for (const i of [1, 2, 3]) gw.join(`127.0.0.${i}`, `02:00:00:00:00:0${i}`);
+  const { code } = pass();
+  const results = await Promise.allSettled([1, 2, 3].map((i) => passes.connect(`127.0.0.${i}`, code)));
+  assert.deepEqual(results.map((r) => r.reason?.code ?? 'in').sort(), ['full', 'in', 'in']);
+  const inside = results.findIndex((r) => r.status === 'fulfilled') + 1;
+  await passes.connect(`127.0.0.${inside}`, code);
+});
+
+test('a phone the gateway lists without an address yet is waited for', async (t) => {
+  const { gw, connect, pass, passes } = await rig(t);
+  await passes.sweep();
+  gw.join('127.0.0.1', PHONE);
+  gw.lag = 1;
+  assert.equal(await connect(pass().code), './');
+});
+
+test('a returning device needs no code while its pass is valid', async (t) => {
+  const { gw, app, connect, pass, db } = await rig(t);
+  const phone = gw.join('127.0.0.1', PHONE);
+  await connect(pass().code);
+  phone.authorized = false; // the gateway forgot it, two minutes later
+  const later = createPasses({ db, unifi: app.unifi, cfg: { guestSubnet: '127.0.0.0/8' }, access: () => ({}), log: quiet, now: () => Date.now() + 120_000 });
+  assert.equal(await later.state('127.0.0.1'), 'known');
+  await later.connect('127.0.0.1', '');
+  assert.equal(phone.authorized, true);
+});
+
+// ---- Getting out -----------------------------------------------------------
+
+test('ending a pass disconnects its devices, and the code stops working', async (t) => {
+  const { gw, connect, pass, passes } = await rig(t);
+  const phone = gw.join('127.0.0.1', PHONE);
+  const { id, code } = pass();
+  await connect(code);
+  assert.equal(await passes.end(id, 'test'), true);
+  assert.equal(phone.authorized, false);
+  assert.ok(gw.calls.some((c) => c.cmd === 'kick-sta' && c.mac === PHONE));
+  assert.equal(await connect(code), './?error=ended');
+});
+
+test('ending a pass while the router is down is finished later', async (t) => {
+  const { gw, connect, pass, passes } = await rig(t);
+  const phone = gw.join('127.0.0.1', PHONE);
+  const { id, code } = pass();
+  await connect(code);
+  gw.mode = 'down';
+  assert.equal(await passes.end(id, 'test'), false);
+  assert.equal(passes.waiting(), 1);
+  gw.mode = 'garbage';
+  await assert.rejects(passes.sweep());
+  assert.equal(passes.waiting(), 1);
+  gw.mode = 'ok';
+  await passes.sweep();
+  assert.equal(phone.authorized, false);
+  assert.equal(passes.waiting(), 0);
+});
+
+test('a device that has left is cleared even though the router no longer knows it', async (t) => {
+  const { gw, connect, pass, passes } = await rig(t);
+  gw.join('127.0.0.1', PHONE);
+  const { id, code } = pass();
+  await connect(code);
+  gw.clients.length = 0;
+  assert.equal(await passes.end(id, 'test'), true);
+  assert.equal(passes.waiting(), 0);
+});
+
+test('devices authorised in UniFi are listed and left alone', async (t) => {
+  const { gw, passes } = await rig(t);
+  const tv = gw.join('127.0.0.5', '02:00:00:00:00:05', { authorized: true, hostname: 'TV' });
+  gw.join('127.0.0.6', '02:00:00:00:00:06', { is_guest: false, authorized: true });
+  await passes.sweep();
+  assert.deepEqual(passes.list().others, [{ name: 'TV', mac: tv.mac }]);
+  assert.equal(gw.calls.length, 0);
+});
+
+test('a longer pass reaches devices that are already online', async (t) => {
+  const { gw, connect, pass, passes } = await rig(t);
+  gw.join('127.0.0.1', PHONE);
+  const { id, code } = pass();
+  await connect(code);
+  const before = gw.calls.at(-1).minutes;
+  const later = new Date(Date.now() + 5 * DAY).toISOString().slice(0, 10);
+  assert.equal(await passes.update(id, { name: 'Anna', lastDay: later, maxDevices: 2 }, 'test'), true);
+  assert.ok(gw.calls.at(-1).minutes > before + 2000);
+});
+
+// ---- What a stranger can see -----------------------------------------------
+
+test('house details and the bus stop stay hidden until someone is in', async (t) => {
+  const { gw, go, connect, pass, app, asked } = await rig(t, { GUEST_HOME_STOP: '8500001 Secret Stop' });
+  gw.join('127.0.0.1', PHONE);
+  const s = app.content.settings();
+  app.content.save('page', { ...s, hostPhone: '+41 00 000 00 00', house: { en: 'Key under the mat' }, notice: { en: 'Hello you' } }, 'test');
+  const outside = await (await go('/')).text();
+  for (const secret of ['Secret Stop', '+41 00', 'under the mat', 'Hello you']) assert.ok(!outside.includes(secret), secret);
+  assert.equal((await go('/api/trip?stop=Bern&date=2030-01-07&time=09:00')).status, 403);
+  assert.equal((await go('/api/buses')).status, 403);
+  assert.ok(!asked.includes('connections') && !asked.includes('stationboard'));
+  await connect(pass().code);
+  const inside = await (await go('/')).text();
+  for (const secret of ['Secret Stop', '+41 00', 'under the mat', 'Hello you']) assert.ok(inside.includes(secret), secret);
+});
+
+test('with the router down, guests see the sign-in page and a clear message', async (t) => {
+  const { gw, go, connect, pass } = await rig(t);
+  gw.mode = 'down';
+  assert.match(await (await go('/')).text(), /name="code"/);
+  const where = await connect(pass().code);
+  assert.equal(where, './?error=gateway');
+  assert.ok((await (await go(where.slice(1))).text()).includes(T.en.errors.gateway));
+});
+
+test('someone at home sees the guide without a code', async (t) => {
+  const { go } = await rig(t, { GUEST_SUBNET: '10.0.0.0/24' });
+  const text = await (await go('/')).text();
+  assert.match(text, /id="trip-form"/);
+});
+
+// ---- Admin -----------------------------------------------------------------
+
+test('the door names the real visitor, and leads only to the guest page', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'door-'));
+  const socket = path.join(dir, 'guest.sock');
+  fs.writeFileSync(socket, ''); // left over from a crash
+  const { gw, app, pass } = await rig(t, { GUEST_LISTEN: socket });
+  const door = createDoor(socket);
+  await new Promise((r) => { door.listen(0, '127.0.0.1', r); });
+  t.after(() => { door.close(); door.closeAllConnections(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const url = `http://127.0.0.1:${door.address().port}`;
+  gw.join('127.0.0.1', PHONE);
+  gw.join('127.0.0.9', '02:00:00:00:00:99');
+  const claim = { 'x-forwarded-for': '127.0.0.9' };
+  const res = await fetch(`${url}/connect`, { method: 'POST', redirect: 'manual', headers: claim, body: new URLSearchParams({ code: pass().code }) });
+  assert.equal(res.headers.get('location'), './');
+  assert.deepEqual(gw.calls.map((c) => c.mac), [PHONE]);
+  assert.equal((await fetch(`${url}/icon.svg`)).status, 200);
+  assert.equal((await fetch(`${url}/auth/login`, { redirect: 'manual' })).headers.get('location'), '/');
+  await new Promise((r) => { app.guest.close(r); app.guest.closeAllConnections(); });
+  assert.equal((await fetch(url)).status, 502);
+});
+
+test('without the door, a visitor cannot claim to be someone else', async (t) => {
+  const { gw, go, pass } = await rig(t);
+  gw.join('127.0.0.1', PHONE);
+  gw.join('127.0.0.9', '02:00:00:00:00:99');
+  await go('/connect', { method: 'POST', headers: { 'x-forwarded-for': '127.0.0.9' }, body: new URLSearchParams({ code: pass().code }) });
+  assert.deepEqual(gw.calls.map((c) => c.mac), [PHONE]);
+});
+
+test('the guest server has no admin pages', async (t) => {
+  const { go } = await rig(t, { GUEST_SUBNET: '10.0.0.0/24' });
+  for (const path of ['/admin.js', '/auth/login', '/healthz', '/preview/']) assert.equal((await go(path)).status, 302, path);
+  assert.equal((await go('/api/passes', { method: 'POST' })).status, 404);
+});
+
+test('only the admin group gets in, and only from the admin page', async (t) => {
+  const { oidc, signIn, adminUrl, passes } = await rig(t);
+  assert.equal((await fetch(`${adminUrl}/api/`)).status, 401);
+  assert.equal((await fetch(`${adminUrl}/preview/`, { redirect: 'manual' })).headers.get('location'), '/auth/login');
+  oidc.user = { sub: 'b', preferred_username: 'visitor', groups: ['family'] };
+  assert.equal((await signIn()).res.status, 403);
+  oidc.user = { sub: 'a', preferred_username: 'alex', groups: ['guest-admins'] };
+  const { call } = await signIn();
+  const body = { name: 'Tom', lastDay, maxDevices: 2 };
+  assert.equal((await call('/passes', body, 'http://evil.test')).status, 403);
+  assert.equal((await call('/passes', body, null)).status, 403);
+  assert.equal((await call('/passes', body)).status, 201);
+  assert.equal((await (await call('/')).json()).passes[0].name, 'Tom');
+  assert.equal((await call('/passes', { ...body, maxDevices: 0 })).status, 400);
+  assert.equal((await call('/passes', { ...body, lastDay: '2020-01-01' })).status, 400);
+  assert.equal(passes.list().passes.length, 1);
+});
+
+test('the admin forms accept what the server sends them', async (t) => {
+  const { signIn } = await rig(t);
+  const { call } = await signIn();
+  const { settings, places } = await (await call('/')).json();
+  for (const form of ['page', 'travel', 'access']) assert.equal((await call(`/settings/${form}`, settings)).status, 200, form);
+  for (const p of places) assert.equal((await call(`/places/${p.id}`, p)).status, 200, p.title.en);
+  assert.equal((await call(`/places/${places[0].id}`, { ...places[0], link: 'javascript:alert(1)' })).status, 400);
+  await call(`/places/${places[1].id}/move`, { step: -1 });
+  await call(`/places/${places[2].id}/remove`, {});
+  const after = (await (await call('/')).json()).places;
+  assert.deepEqual([after[0].id, after[1].id, after.length], [places[1].id, places[0].id, places.length - 1]);
+});
+
+// ---- Language --------------------------------------------------------------
+
+test('the page follows the device language, and a choice sticks', async (t) => {
+  const { go } = await rig(t);
+  const lang = async (headers) => /<html lang="(..)"/.exec(await (await go('/', { headers })).text())[1];
+  assert.equal(await lang({ 'accept-language': 'de-CH,de;q=0.9,en;q=0.8' }), 'de');
+  assert.equal(await lang({ 'accept-language': 'pt-BR,pt;q=0.9,it;q=0.5,en;q=0.3' }), 'it');
+  assert.equal(await lang({ 'accept-language': 'ja' }), 'en');
+  const chosen = await go('/?lang=fr', { headers: { 'accept-language': 'de' } });
+  assert.equal(await lang({ 'accept-language': 'de', cookie: chosen.headers.getSetCookie()[0].split(';')[0] }), 'fr');
+  assert.equal(pickLang(undefined, 'xx'), 'en');
+});
+
+test('every text exists in all four languages', () => {
+  const shape = (v) => (v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, shape(v[k])])) : typeof v);
+  for (const l of Object.keys(LANGS)) assert.deepEqual(shape(T[l]), shape(T.en), l);
+});
+
+// ---- Travel ----------------------------------------------------------------
+
+test('a ticket search shows the fare and links to that connection at SBB', async (t) => {
+  const { gw, go, connect, pass } = await rig(t);
+  gw.join('127.0.0.1', PHONE);
+  await connect(pass().code);
+  const q = 'stop=Bern&date=2030-01-07&time=09:00';
+  const full = await (await go(`/api/trip?${q}`)).text();
+  assert.match(full, /CHF\s40\.00/);
+  assert.match(full, /time=09_00/);
+  const half = await (await go(`/api/trip?${q}&half=on&back=on`)).text();
+  assert.match(half, /CHF\s40\.00/);
+  assert.match(half, /CHF\s20\.00/);
+  assert.equal((await go('/api/trip?stop=Bern&date=2020-01-07&time=09:00')).status, 400);
+});
+
+test('advice only promises what is known', () => {
+  const trips = [{ fare: { full: 65, half: 32.5 } }, { fare: null }];
+  const saver = { half: 29, full: 52 };
+  const ask = (x) => advise({ trips, half: false, back: false, date: '2030-01-09', today: '2030-01-07', saver, ...x });
+  assert.deepEqual(ask({ back: true }), { single: 65, total: 130, varies: false, supersaver: true, dayPass: { from: 52, tooLate: false } });
+  assert.equal(ask({ date: '2030-01-07' }).dayPass.tooLate, true);
+  assert.deepEqual(ask({ trips: [{ fare: { full: 3.6, half: 2.6 } }] }), { single: 3.6, total: 3.6, varies: false, supersaver: false, dayPass: null });
+  assert.equal(ask({ trips: [{ fare: null }] }), null);
+});
+
+test('the SBB link survives names with spaces and accents', () => {
+  const url = new URL(sbbLink('fr', { from: { id: '8503000', name: 'Zürich HB' }, to: { id: '8501120', name: 'Lausanne' }, departs: '2030-01-07T09:05:00+0100' }));
+  assert.equal(url.searchParams.get('stops'), 'Zürich HB_I8503000~Lausanne_I8501120');
+  assert.deepEqual([url.pathname, url.searchParams.get('day'), url.searchParams.get('time')], ['/fr', '2030-01-07', '09_05']);
+});
+
+// ---- Small pieces ----------------------------------------------------------
+
+test('values are escaped', () => {
+  assert.equal(String(html`<p title="${'"x"'}">${'<script>'}${[html`<b>${'&'}</b>`]}${null}</p>`), '<p title="&quot;x&quot;">&lt;script&gt;<b>&amp;</b></p>');
+});
+
+test('places know when they are shut', () => {
+  assert.equal(openState({ closed: [1], season: null }, '2030-01-07'), 'closed'); // a Monday
+  assert.equal(openState({ closed: [], season: [4, 10] }, '2030-01-07'), 'season');
+  assert.equal(openState({ closed: [], season: [11, 2] }, '2030-01-07'), 'open');
+});
+
+test('a best day is only named when one stands out', () => {
+  const d = (kind, rain) => ({ kind, rain });
+  const sun = d('sun', 0);
+  assert.equal(bestDay([d('rain', 90), sun, d('rain', 80)]), sun);
+  assert.equal(bestDay([sun, d('partly', 5), d('sun', 0)]), null);
+});
+
+test('a pass ends at midnight in Switzerland, summer and winter', () => {
+  assert.equal(new Date(endOfDay('2030-01-31')).toISOString(), '2030-01-31T22:59:59.000Z');
+  assert.equal(new Date(endOfDay('2030-07-31')).toISOString(), '2030-07-31T21:59:59.000Z');
+  assert.throws(() => endOfDay('2030-02-31'));
+});
+
+test('bad configuration is named', () => {
+  assert.throws(() => loadConfig({ GUEST_SUBNET: 'x' }), /ADMIN_BASE_URL.*UNIFI_API_KEY.*GUEST_SUBNET/);
+  assert.equal(subnet('10.1.0.0/26')('10.1.0.63'), true);
+  assert.equal(subnet('10.1.0.0/26')('10.1.0.64'), false);
+});

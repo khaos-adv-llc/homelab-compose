@@ -183,6 +183,7 @@ there's no internal-only alias, so don't invent one.
 | [`Connect`](./Connect/README.md) | Self-service WireGuard profiles for Authentik users (`connect.valdeze.ch`), built from this repo |
 | [`EdgeGateway`](./EdgeGateway/README.md) | `newt` (Pangolin) — the primary external-access path |
 | [`FileBrowser`](./FileBrowser/README.md) | Simple web file manager for the media library |
+| [`GuestPortal`](./GuestPortal/README.md) | Sign-in page and local guide for the guest WiFi (`wifi-admin.valdeze.ch`), built from this repo |
 | [`HomeAssistant`](./HomeAssistant/README.md) | Home Assistant + Matter server + Mosquitto + Scrypted + Music Assistant |
 | [`Infisical`](./Infisical/README.md) | Self-hosted secrets manager — the source of truth for every other stack's `.env` |
 | [`Mealie`](./Mealie/README.md) | Recipe manager, OIDC via Authentik |

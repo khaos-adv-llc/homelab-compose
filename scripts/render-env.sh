@@ -56,6 +56,7 @@ STACKS=(
     EdgeGateway
     FileBrowser
     FluxerDiscordBridge
+    GuestPortal
     HomeAssistant
     Mealie
     MinecraftServer
