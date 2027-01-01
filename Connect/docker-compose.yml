@@ -57,10 +57,10 @@ services:
             OIDC_USER_GROUP: connect-users
             OIDC_ADMIN_GROUP: connect-admins
 
-            # The gateway's address on the Trusted network.
-            UNIFI_URL: https://10.210.40.1
+            # Use this name, not an IP: its signed certificate is how Connect
+            # knows it is talking to the real gateway.
+            UNIFI_URL: https://portal.valdeze.ch
             UNIFI_API_KEY: ${CONNECT_UNIFI_API_KEY:?missing}
-            UNIFI_TLS_FINGERPRINT: ${CONNECT_UNIFI_TLS_FINGERPRINT:?missing}
             # Name of the WireGuard server in UniFi. NOT "WireGuard VPN Server":
             # the firewall lets that one into Management. See README.md.
             UNIFI_WG_SERVER: Household VPN

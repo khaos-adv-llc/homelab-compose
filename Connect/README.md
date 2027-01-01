@@ -58,12 +58,12 @@ To give people everything you can reach instead, skip this section and set
 
 Create a separate local admin on the gateway for Connect and create its API key
 there. UniFi has no role limited to VPN clients, so this key can change other
-network settings: treat it like an admin password. Get the certificate
-fingerprint from a machine on your LAN:
+network settings: treat it like an admin password.
 
-```bash
-openssl s_client -connect 10.210.40.1:443 </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256
-```
+Connect reaches the gateway at `portal.valdeze.ch` and checks its signed
+certificate. If that certificate lapses, Connect refuses changes until it is
+renewed; existing devices keep working. For a gateway with a self-signed
+certificate, set `UNIFI_TLS_FINGERPRINT` to its SHA-256 fingerprint instead.
 
 If the key is refused for VPN clients, set `UNIFI_USERNAME` and
 `UNIFI_PASSWORD` in the compose file instead of `UNIFI_API_KEY`.
@@ -87,7 +87,7 @@ If the key is refused for VPN clients, set `UNIFI_USERNAME` and
 
 ### 5. Before merging to `main`
 
-Put the five values from `.env.example` in Infisical under `/Connect`. The hourly
+Put the four values from `.env.example` in Infisical under `/Connect`. The hourly
 render includes Connect once this is merged.
 
 ### 6. Deploy

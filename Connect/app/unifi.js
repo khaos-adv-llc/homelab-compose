@@ -20,7 +20,7 @@ export class UnifiError extends Error {}
 
 const normalise = (fp) => fp.replace(/^sha256[ =:]*(fingerprint=)?/i, '').replace(/[^0-9a-f]/gi, '').toUpperCase();
 
-// UniFi gateways ship a self-signed certificate. Rather than switching
+// For a gateway still on its self-signed certificate. Rather than switching
 // verification off, pin it: the socket is only handed to the HTTP client, and
 // so the credential only sent, after the fingerprint has matched.
 function pinnedAgent(fingerprint) {
