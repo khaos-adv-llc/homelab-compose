@@ -156,6 +156,7 @@ export function createProfiles({ db, unifi, vpn, log = console }) {
     endpoint: `${vpn.endpointHost}:${vpn.endpointPort || server.port || 51820}`,
     dns: vpn.dns.length ? vpn.dns : server.dns,
     homeRoutes: vpn.homeRoutes,
+    homeSsids: vpn.homeSsids,
   });
 
   function mayIssue(sub, replacing) {

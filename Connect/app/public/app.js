@@ -1,4 +1,5 @@
 import qrcode from '/vendor/qrcode.mjs';
+import { appleProfile, tunnelName, wgConfig } from '/profile.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const DAY = 86_400_000;
@@ -96,15 +97,6 @@ function newKeys() {
   return { privateKey: base64(secret), publicKey: base64(pair.publicKey) };
 }
 
-function profileText(privateKey, t, route) {
-  const routes = route === 'all' ? ['0.0.0.0/0', '::/0'] : t.homeRoutes;
-  return [
-    '[Interface]', `PrivateKey = ${privateKey}`, `Address = ${t.address}`,
-    ...(t.dns.length ? [`DNS = ${t.dns.join(', ')}`] : []),
-    '', '[Peer]', `PublicKey = ${t.serverPublicKey}`, `AllowedIPs = ${routes.join(', ')}`, `Endpoint = ${t.endpoint}`, '',
-  ].join('\n');
-}
-
 let unsaved = false;
 addEventListener('beforeunload', (e) => { if (unsaved) e.preventDefault(); });
 $('#result').addEventListener('cancel', (e) => e.preventDefault());
@@ -115,18 +107,30 @@ function showResult(profile, tunnel, keys) {
   const phone = ['iphone', 'android'].includes(profile.platform);
   $('#result-title').textContent = `${profile.name} is ready to connect`;
   $('#step-app').replaceChildren('Install WireGuard from ', h('a', { href: url, target: '_blank', rel: 'noreferrer' }, store), '.');
-  $('#step-load').textContent = phone
-    ? 'In WireGuard, tap +, then scan this code. Already on that device? Download the profile and open it in WireGuard.'
-    : profile.platform === 'linux'
-      ? 'Download the profile, then import it into your network settings or use wg-quick.'
-      : 'Download the profile, then choose Import tunnel from file in WireGuard.';
-  $('#qr').hidden = !phone;
-  $('#download').className = phone ? 'button quiet' : 'button';
-  $('#result-done').className = phone ? 'button' : 'button quiet';
-
-  const text = () => profileText(keys.privateKey, tunnel, $('[name=route]:checked', dialog).value);
+  // Only Apple's own profile format can carry on-demand rules, and it is too
+  // long for a QR code, so it has to be opened on the device itself.
+  const apple = ['iphone', 'mac'].includes(profile.platform) && tunnel.homeSsids.length > 0;
+  const onPhone = /iPhone|iPad/.test(navigator.userAgent) || (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1);
+  $('#step-auto').hidden = !apple;
+  $('#auto-note').textContent = `Automatic turns it on when you leave ${tunnel.homeSsids.join(' or ')} Wi-Fi and off when you’re back.`;
+  const pick = (name) => $(`[name=${name}]:checked`, dialog).value;
+  const auto = () => apple && pick('auto') === 'yes';
+  const text = () => wgConfig(keys.privateKey, tunnel, pick('route'));
   const draw = () => {
-    if (!phone) return;
+    const scan = phone && !auto();
+    $('#step-load').textContent = auto()
+      ? profile.platform === 'iphone'
+        ? 'On the iPhone or iPad itself, download the profile and open it from Files. Then go to Settings, tap Profile Downloaded and install it. Open WireGuard once to finish. On another device now? Choose “When I turn it on” to get a code to scan.'
+        : 'On the Mac itself, download the profile and open it. Then install it in System Settings, under General, Device Management. Open WireGuard once to finish.'
+      : phone
+        ? 'In WireGuard, tap +, then scan this code. Already on that device? Download the profile and open it in WireGuard.'
+        : profile.platform === 'linux'
+          ? 'Download the profile, then import it into your network settings or use wg-quick.'
+          : 'Download the profile, then choose Import tunnel from file in WireGuard.';
+    $('#qr').hidden = !scan;
+    $('#download').className = scan ? 'button quiet' : 'button';
+    $('#result-done').className = scan ? 'button' : 'button quiet';
+    if (!scan) { $('#qr').replaceChildren(); return; }
     const code = qrcode(0, 'M');
     code.addData(text(), 'Byte');
     code.make();
@@ -144,12 +148,15 @@ function showResult(profile, tunnel, keys) {
     $('#qr').replaceChildren(svg);
   };
   $('[name=route][value=home]', dialog).checked = true;
-  for (const radio of dialog.querySelectorAll('[name=route]')) radio.onchange = draw;
+  $(`[name=auto][value=${profile.platform === 'mac' || onPhone ? 'yes' : 'no'}]`, dialog).checked = true;
+  for (const radio of dialog.querySelectorAll('[type=radio]')) radio.onchange = draw;
   $('#download').onclick = () => {
-    // WireGuard names the tunnel after the file and allows 15 characters.
-    const slug = profile.name.normalize('NFKD').replace(/['’\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 10).replace(/-$/, '');
-    const href = URL.createObjectURL(new Blob([text()], { type: 'application/octet-stream' }));
-    h('a', { href, download: `home-${slug || 'vpn'}.conf` }).click();
+    const file = auto()
+      ? { ext: 'mobileconfig', type: 'application/x-apple-aspen-config', body: appleProfile({ name: profile.name, platform: profile.platform, config: text(), endpoint: tunnel.endpoint, homeSsids: tunnel.homeSsids }) }
+      : { ext: 'conf', type: 'application/octet-stream', body: text() };
+    const href = URL.createObjectURL(new Blob([file.body], { type: file.type }));
+    // WireGuard names a .conf tunnel after its file.
+    h('a', { href, download: `${tunnelName(profile.name)}.${file.ext}` }).click();
     setTimeout(() => URL.revokeObjectURL(href), 10_000);
   };
   $('#result-done').onclick = () => {

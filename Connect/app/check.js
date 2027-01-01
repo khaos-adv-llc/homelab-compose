@@ -13,6 +13,7 @@ try {
   console.log(`Endpoint:  ${cfg.vpn.endpointHost}:${cfg.vpn.endpointPort || server.port || '51820 (assumed: the gateway reported no port)'}`);
   console.log(`DNS:       ${(cfg.vpn.dns.length ? cfg.vpn.dns : server.dns).join(', ') || 'none'}`);
   console.log(`Home-only: ${cfg.vpn.homeRoutes.join(', ')}`);
+  console.log(`Home Wi-Fi: ${cfg.vpn.homeSsids.join(', ') || 'not set, so no automatic connection'}`);
   console.log(`Peers:     ${peers.length}`);
   for (const p of peers) console.log(`  ${p.ip}  ${p.name}`);
 } catch (err) {

@@ -61,6 +61,14 @@
         <label><input type="radio" name="route" value="all"><span>All internet traffic</span></label>
       </div>
     </li>
+    <li id="step-auto">
+      <span id="step-auto-label">Choose when it connects.</span>
+      <div class="choices two" role="radiogroup" aria-labelledby="step-auto-label" aria-describedby="auto-note">
+        <label><input type="radio" name="auto" value="yes"><span>Automatically</span></label>
+        <label><input type="radio" name="auto" value="no"><span>When I turn it on</span></label>
+      </div>
+      <p class="note" id="auto-note"></p>
+    </li>
     <li id="step-load"></li>
   </ol>
   <div class="handover">

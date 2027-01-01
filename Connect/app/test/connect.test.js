@@ -11,6 +11,7 @@ import { createUnifi } from '../unifi.js';
 import { allocateIp, checkKey, createProfiles } from '../profiles.js';
 import { createAuth } from '../auth.js';
 import { createApp } from '../server.js';
+import { appleProfile, wgConfig } from '../public/profile.js';
 import { mockOidc, mockUnifi, key, SERVER_KEY } from './mocks.js';
 
 const DAY = 86_400_000;
@@ -20,7 +21,7 @@ async function rig(t, unifiConfig = {}) {
   const gw = await mockUnifi();
   const db = openDb(':memory:');
   const unifi = createUnifi({ url: gw.url, site: 'default', server: 'Household VPN', apiKey: 'test-key', ...unifiConfig });
-  const vpn = { endpointHost: 'vpn.test', dns: [], homeRoutes: ['10.210.40.2/32'] };
+  const vpn = { endpointHost: 'vpn.test', dns: [], homeRoutes: ['10.210.40.2/32'], homeSsids: ['Home & Co'] };
   const profiles = createProfiles({ db, unifi, vpn, log: quiet });
   for (const u of ['mia', 'tom']) db.run('INSERT INTO users (sub, username, name, last_login) VALUES (?, ?, ?, 0)', u, u, u);
   t.after(() => { gw.close(); });
@@ -36,7 +37,7 @@ test('adding a device creates the peer and returns everything the profile needs'
   const { profile, tunnel } = await add();
   assert.equal(profile.status, 'active');
   assert.ok(live(profile));
-  assert.deepEqual(tunnel, { address: '10.200.201.3/32', serverPublicKey: SERVER_KEY, endpoint: 'vpn.test:51822', dns: ['10.210.40.2'], homeRoutes: ['10.210.40.2/32'] });
+  assert.deepEqual(tunnel, { address: '10.200.201.3/32', serverPublicKey: SERVER_KEY, endpoint: 'vpn.test:51822', dns: ['10.210.40.2'], homeRoutes: ['10.210.40.2/32'], homeSsids: ['Home & Co'] });
   assert.equal(gw.peers.at(-1).name, 'mia Phone');
   assert.ok(!gw.calls.some((c) => c.startsWith('PUT')));
 });
@@ -204,6 +205,21 @@ test('browser keys match a standard X25519 implementation', () => {
   assert.equal(Buffer.from(pair.publicKey).toString('base64'), pub.toString('base64'));
 });
 
+test('Apple profiles carry the on-demand rules WireGuard expects', () => {
+  const t = { address: '10.0.0.3/32', dns: ['10.0.0.1'], homeRoutes: ['10.0.0.1/32'], serverPublicKey: SERVER_KEY, endpoint: 'vpn.test:51822' };
+  const make = (platform, name = 'Mia’s <phone>') => appleProfile({ name, platform, config: wgConfig(key(), t, 'home'), endpoint: t.endpoint, homeSsids: ['Home & Co', 'Attic'] });
+  const rules = (xml) => [...xml.matchAll(/<key>Action<\/key><string>(\w+)<\/string><key>InterfaceTypeMatch<\/key><string>(\w+)<\/string>/g)].map((m) => `${m[1]} ${m[2]}`);
+  const phone = make('iphone');
+  assert.deepEqual(rules(phone), ['Disconnect WiFi', 'Connect WiFi', 'Connect Cellular']);
+  assert.deepEqual(rules(make('mac')), ['Disconnect WiFi', 'Connect WiFi', 'Disconnect Ethernet']);
+  assert.ok(phone.includes('<array><string>Home &amp; Co</string><string>Attic</string></array>'));
+  assert.ok(phone.includes('com.wireguard.ios') && make('mac').includes('com.wireguard.macos'));
+  assert.ok(phone.includes('Mia’s &lt;phone&gt;') && !phone.includes('<phone>'));
+  const id = (xml) => xml.match(/PayloadIdentifier<\/key><string>([^<]+)/)[1];
+  assert.equal(id(phone), id(make('iphone')), 'replacing keys overwrites the installed profile');
+  assert.notEqual(id(phone), id(make('iphone', 'Other')));
+});
+
 test('login, permissions and cross-site protection over HTTP', async (t) => {
   const { db, profiles } = await rig(t);
   const idp = await mockOidc();
@@ -238,7 +254,7 @@ test('login, permissions and cross-site protection over HTTP', async (t) => {
   const page = await go(`${cfg.baseUrl}/`, { headers: { cookie: mia.session } });
   assert.equal(page.status, 200);
   const assets = [...(await page.text()).matchAll(/(?:src|href)="(\/[^"]+\.\w+)"/g)].map((m) => m[1]);
-  for (const asset of [...assets, '/vendor/qrcode.mjs', '/vendor/overpass-ext.woff2']) assert.equal((await go(cfg.baseUrl + asset)).status, 200, asset);
+  for (const asset of [...assets, '/profile.js', '/vendor/qrcode.mjs', '/vendor/overpass-ext.woff2']) assert.equal((await go(cfg.baseUrl + asset)).status, 200, asset);
   for (const secret of ['/server.js', '/db.js', '/../server.js', '/%2e%2e/server.js']) assert.equal((await go(cfg.baseUrl + secret)).status, 404, secret);
   assert.equal((await go(mia.callback, { headers: { cookie: mia.cookie } })).status, 400, 'a callback works once');
   const stolen = await login({ sub: 'mia', name: 'Mia', groups: ['users'] });

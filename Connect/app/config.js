@@ -43,6 +43,7 @@ export function loadConfig(env = process.env) {
       endpointPort: get('WG_ENDPOINT_PORT'),
       homeRoutes: list(need('WG_HOME_ROUTES')),
       dns: list(get('WG_DNS')),
+      homeSsids: list(get('WG_HOME_SSIDS')),
     },
   };
   if (!cfg.unifi.apiKey && !(cfg.unifi.username && cfg.unifi.password)) {
