@@ -87,6 +87,7 @@ legend { padding: 0; font-weight: 600; }
 .steps { padding-left: 1.4rem; margin-top: 1rem; display: grid; gap: .8rem; }
 .steps li::marker { font-weight: 800; color: var(--action); }
 .steps a { color: var(--action); }
+.note { margin-top: .5rem; color: var(--soft); font-size: .95rem; }
 .handover { display: flex; flex-wrap: wrap; align-items: center; gap: 1.25rem; margin-top: 1.25rem; }
 #qr { background: #fff; padding: 12px; border-radius: 8px; border: 1px solid var(--line); line-height: 0; }
 #qr svg { width: 13.5rem; height: 13.5rem; max-width: 100%; }

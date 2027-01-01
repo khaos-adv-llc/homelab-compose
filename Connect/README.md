@@ -50,6 +50,10 @@ Then check that the `Allow WireGuard VPNs` rule (External → Gateway) includes 
 new port. UniFi appears to maintain that rule itself. If the port isn't there,
 allow it.
 
+AdGuard has its own list. Under Settings → DNS settings → Access settings, add
+`10.200.201.0/24` to **Allowed clients**. Without it the tunnel connects but no
+name resolves, because AdGuard ignores clients that aren't listed.
+
 To give people everything you can reach instead, skip this section and set
 `UNIFI_WG_SERVER: WireGuard VPN Server`, with the networks they need in
 `WG_HOME_ROUTES`.
@@ -79,7 +83,7 @@ If the key is refused for VPN clients, set `UNIFI_USERNAME` and
 
 ### 4. Names
 
-- `connect.valdeze.ch`: add a public DNS record like the one for `meals`.
+- `connect.valdeze.ch`: add the public DNS record Pangolin shows for the resource.
   Without it, the `*.valdeze.ch` wildcard sends visitors to a LAN address.
 - `CONNECT_WG_ENDPOINT_HOST`: a name that resolves to your home's public IP, not
   proxied by Cloudflare and not covered by the wildcard. This can't go through
@@ -87,8 +91,10 @@ If the key is refused for VPN clients, set `UNIFI_USERNAME` and
 
 ### 5. Before merging to `main`
 
-Put the four values from `.env.example` in Infisical under `/Connect`. The hourly
+Put the values from `.env.example` in Infisical under `/Connect`. The hourly
 render includes Connect once this is merged.
+
+`CONNECT_HOME_SSIDS` is optional; see [Connecting automatically](#connecting-automatically).
 
 ### 6. Deploy
 
@@ -96,6 +102,17 @@ render includes Connect once this is merged.
 2. Deploy the stack from Arcane. The image builds from `main`, so this only
    works after merging. The `connect-setup` job prepares `/docker/Connect/data`
    on each deploy and then exits, so there is no folder to create by hand.
+
+   If the first Git Sync fails with "a project or directory with that name
+   already exists", Duplicati was probably redeployed first: it mounts
+   `/docker/Connect/data`, so Docker created the empty folder. Remove it, sync
+   again, and run `docker restart duplicati` once Connect is up. `rmdir` refuses
+   if there is anything inside:
+
+   ```bash
+   sudo rmdir /docker/Connect/data /docker/Connect
+   ```
+
 3. Check the gateway settings. This only reads:
 
    ```bash
@@ -107,6 +124,24 @@ render includes Connect once this is merged.
 5. Add a test device, and confirm it appears in UniFi and connects from mobile
    data. Remove it and confirm that it's gone.
 6. Add a Duplicati job for `/source/connect/data`.
+
+## Connecting automatically
+
+Set `CONNECT_HOME_SSIDS` in Infisical to your home Wi-Fi name, or several
+separated by commas, and redeploy. People adding an iPhone, iPad or Mac can then
+choose **Automatically**: the tunnel turns on away from home and off on that
+Wi-Fi. On a Mac this covers Wi-Fi only, and the tunnel stays off on Ethernet.
+
+- It comes as an Apple configuration profile, because WireGuard's own files and
+  QR codes can't carry these rules. Open it on the device itself. Apple marks it
+  as not signed, which is expected.
+- To remove it, delete the profile in the device's settings as well as in
+  Connect. Otherwise the device keeps trying to use a tunnel that no longer works.
+- Devices already set up don't change. In WireGuard, edit the tunnel and set
+  On-Demand there, or use Replace keys. After Replace keys, delete the old tunnel
+  if it came from a QR code or `.conf` file.
+- WireGuard for Android and Windows has no such setting, so the choice isn't
+  shown there.
 
 ## How it stays safe
 

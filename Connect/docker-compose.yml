@@ -31,7 +31,7 @@ services:
             pull: true
         # Change the tag whenever Connect/app changes; that is what triggers a
         # rebuild.
-        image: homelab-connect:1.0.0
+        image: homelab-connect:1.1.0
         pull_policy: missing
         container_name: connect
         restart: unless-stopped
@@ -72,6 +72,9 @@ services:
             # Traefik, i.e. every *.valdeze.ch service. Port and DNS are read
             # from UniFi.
             WG_HOME_ROUTES: 10.210.40.2/32
+            # Home Wi-Fi names, separated by commas. iPhones, iPads and Macs can
+            # then connect by themselves everywhere else. Optional.
+            WG_HOME_SSIDS: ${CONNECT_HOME_SSIDS:-}
 
         volumes:
             # Who owns which device. No private keys are stored.

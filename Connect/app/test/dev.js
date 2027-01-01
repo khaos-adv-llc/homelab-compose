@@ -14,5 +14,5 @@ start(loadConfig({
   PORT: port, DB_PATH: process.env.DB_PATH || ':memory:', PUBLIC_BASE_URL: `http://localhost:${port}`,
   OIDC_ISSUER: oidc.issuer, OIDC_CLIENT_ID: 'connect', OIDC_CLIENT_SECRET: 'mock', OIDC_USER_GROUP: 'connect-users', OIDC_ADMIN_GROUP: 'connect-admins',
   UNIFI_URL: unifi.url, UNIFI_WG_SERVER: 'Household VPN', UNIFI_API_KEY: 'test-key',
-  WG_ENDPOINT_HOST: 'vpn.example.test', WG_HOME_ROUTES: '10.210.40.2/32',
+  WG_ENDPOINT_HOST: 'vpn.example.test', WG_HOME_ROUTES: '10.210.40.2/32', WG_HOME_SSIDS: process.env.WG_HOME_SSIDS ?? 'Example Home',
 }));
