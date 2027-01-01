@@ -47,9 +47,13 @@ function draw({ focus = false } = {}) {
   $('#nav').replaceChildren(...Object.entries(PAGES).map(([id, name]) => h('li', {}, h('a', { href: `#${id}`, 'aria-current': id === page && 'page' }, name))));
   const g = data.gateway;
   const banner = $('#gateway');
-  banner.hidden = g.ok !== false && !g.waiting;
+  // Renewal starts a month ahead, so two weeks left means it keeps failing.
+  const cert = data.https && (!data.https.ok ? 'The guide’s certificate is missing or has expired, so iPhones may show a warning. Signing in still works.'
+    : data.https.until - Date.now() < 14 * 86_400_000 && `The guide’s certificate runs out on ${new Date(data.https.until).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })} and isn’t being renewed.`);
+  const certNote = cert && `${cert} The log of guest-cert has the reason.`;
+  banner.hidden = g.ok !== false && !g.waiting && !certNote;
   banner.className = g.ok === false ? 'banner bad' : 'banner';
-  banner.textContent = g.ok === false ? `The router isn’t answering, so new guests can’t connect. Guests already online stay online. ${g.error}` : `Waiting for the router to disconnect ${g.waiting} ${g.waiting === 1 ? 'device' : 'devices'}.`;
+  banner.textContent = g.ok !== false && !g.waiting ? certNote || '' : g.ok === false ? `The router isn’t answering, so new guests can’t connect. Guests already online stay online. ${g.error}` : `Waiting for the router to disconnect ${g.waiting} ${g.waiting === 1 ? 'device' : 'devices'}.`;
   document.title = `${PAGES[page]} – ${data.settings.wifiName}`;
   $('#main').replaceChildren(...VIEWS[page]());
   if (focus) { $('#main').focus(); scrollTo(0, 0); }
