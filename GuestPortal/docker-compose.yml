@@ -68,7 +68,7 @@ services:
             - |
                 trap 'exit 0' TERM INT
                 while :; do
-                    if lego run; then
+                    if /lego run; then
                         # Key first: the portal ignores a pair that doesn't match.
                         for f in key crt; do
                             cp /acme/certificates/wifi.valdeze.ch.$$f /tls/new &&
