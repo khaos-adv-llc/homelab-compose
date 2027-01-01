@@ -98,7 +98,7 @@ sudo sh -c 'grep -qxF GuestPortal /docker/.infisical/arcane-managed || echo Gues
 ### 5. Deploy
 
 Keep to this order. Arcane creates `/docker/GuestPortal` on the first sync and refuses
-if the folder is already there, and a Duplicati mount would create it.
+if the folder is already there, and redeploying Duplicati first would create it.
 
 1. Merge to `main`: the image builds from there.
 2. In Arcane, add a Git Sync named `GuestPortal` for `GuestPortal/docker-compose.yml`,
@@ -123,9 +123,7 @@ if the folder is already there, and a Duplicati mount would create it.
    `GUEST_PORTAL_NIC` is the right card.
 7. At `wifi-admin.valdeze.ch`, create a pass for yourself. If the sign-in fails after
    Authentik sends you back, the client ID or secret in Infisical is wrong.
-8. Only now add it to the backups: mount
-   `/docker/GuestPortal/data:/source/guestportal/data:ro` in
-   `Duplicati/docker-compose.yml`, then add a Duplicati job for it.
+8. Only now redeploy Duplicati, then add `/source/guestportal/data` to a backup job.
 
 ### 6. Switch UniFi over
 
