@@ -20,8 +20,8 @@ devices are disconnected and the code stops working.
 ## How it fits together
 
 ```
-guest phone ── http ──> guest-door (10.210.40.10) ── socket ──> guest-portal ──> UniFi
-you ── https ──> Traefik ──────────────────────────────────────> guest-portal:8080
+guest phone ── http, https ──> guest-door (10.210.40.10) ── socket ──> guest-portal ──> UniFi
+you ── https ──> Traefik ─────────────────────────────────────────────> guest-portal:8080
 ```
 
 UniFi can only send guests to port 80 of an IP address. On the Docker host that
@@ -29,6 +29,14 @@ port is Traefik, with every other service behind it, so the portal has an addres
 of its own. A container with its own address can't talk to the host it runs on, and
 the portal needs Authentik there. So a small second container, the door, holds the
 address. It has no secrets and no access to the other containers' networks.
+
+Signing in is plain HTTP, because that's how UniFi sends guests here. The guide they
+come back to is `https://wifi.valdeze.ch`; over HTTP, Safari warns everyone who uses
+iCloud Private Relay. `guest-cert` gets a certificate for that one name, using the
+Cloudflare token Traefik already has in `/docker/Traefik/secrets`, and renews it. The
+door passes encrypted traffic through unopened, so the key isn't in the container
+guests reach. Without a valid certificate the guide goes back to HTTP, signing in
+carries on, and the Guests page says so.
 
 ## Setup
 
@@ -59,16 +67,20 @@ Add a public DNS record: `wifi.valdeze.ch`, type A, `10.210.40.10`, **DNS only**
 
 ### 4. Secrets
 
-Put the values from `.env.example` in Infisical under `/GuestPortal`. For the UniFi
-key, create a secret named `CONNECT_UNIFI_API_KEY` whose value is this reference:
+Put the `GUEST_PORTAL_…` values from `.env.example` in Infisical under
+`/GuestPortal`. In Arcane, under Variables & Secrets → Providers, copy Connect's
+provider with the path `/GuestPortal`, and leave "Inject into all containers" off.
 
-```
-${prod.Connect.CONNECT_UNIFI_API_KEY}
-```
+Arcane shares provider values between all stacks, so `CONNECT_UNIFI_API_KEY` comes from
+Connect's provider and needs no copy here. **To rotate it, change it in `/Connect` and
+redeploy Connect and GuestPortal.**
 
-The key then lives in `/Connect` only. **To rotate it, change it there and redeploy
-Connect and GuestPortal.** The machine identity that reads the secrets needs access
-to both folders.
+An `.env` file in `/docker/GuestPortal` would override the provider. This keeps the
+hourly `render-env.sh` job from writing one:
+
+```bash
+sudo sh -c 'grep -qxF GuestPortal /docker/.infisical/arcane-managed || echo GuestPortal >> /docker/.infisical/arcane-managed'
+```
 
 - `GUEST_PORTAL_NIC` is the host's network card that has `10.210.40.2`:
 
@@ -86,69 +98,58 @@ to both folders.
 ### 5. Deploy
 
 Keep to this order. Arcane creates `/docker/GuestPortal` on the first sync and refuses
-if the folder is already there, and both `render-env.sh` and Duplicati would create it.
+if the folder is already there, and a Duplicati mount would create it.
 
 1. Merge to `main`: the image builds from there.
 2. In Arcane, add a Git Sync named `GuestPortal` for `GuestPortal/docker-compose.yml`,
-   and sync it. Don't deploy yet. From v3.5.0 on, this works without an `.env`.
-3. Update the checkout on the host and write the secrets:
-
-   ```bash
-   cd /home/tuckeraa/homelab-compose && git pull && sudo scripts/render-env.sh GuestPortal
-   ```
-
-   An Arcane provider for `/GuestPortal` works too; see
-   [`SECRETS-MIGRATION.md`](../scripts/SECRETS-MIGRATION.md).
-4. Check that the shared key resolves. Arcane shares provider values between all stacks,
-   and the newest provider wins when a name exists twice, so a reference that doesn't
-   resolve could break Connect too:
-
-   ```bash
-   sudo /home/tuckeraa/homelab-compose/scripts/env-cutover.sh collisions Connect GuestPortal
-   ```
-
-   It should say `shared (same value): CONNECT_UNIFI_API_KEY`.
-5. Let Docker check the file. It changes nothing, and no output means it's fine:
-
-   ```bash
-   cd /docker/GuestPortal && sudo docker compose config --quiet
-   ```
-
-6. Deploy the stack from Arcane.
-7. Check the gateway settings. This only reads:
+   and sync it.
+3. Deploy the stack from Arcane. `guest-portal-setup` exits straight away; that's normal.
+4. Check the gateway settings. This only reads:
 
    ```bash
    docker exec guest-portal node check.js
    ```
 
-8. From a device on the home network, open `http://wifi.valdeze.ch`. It should show
+5. Check the certificate. It can take a few minutes the first time:
+
+   ```bash
+   docker logs --tail 30 guest-cert
+   ```
+
+   If it fails, it tries again every hour. Until then the guide is plain HTTP.
+6. From a device on the home network, open `https://wifi.valdeze.ch`. It should show
    the guide. The Docker host itself can't open it, which is normal. If nothing can,
    check that the host's switch port accepts a second MAC address and that
    `GUEST_PORTAL_NIC` is the right card.
-9. At `wifi-admin.valdeze.ch`, create a pass for yourself.
-10. Only now add it to the backups: mount
-    `/docker/GuestPortal/data:/source/guestportal/data:ro` in
-    `Duplicati/docker-compose.yml`, then add a Duplicati job for it.
+7. At `wifi-admin.valdeze.ch`, create a pass for yourself. If the sign-in fails after
+   Authentik sends you back, the client ID or secret in Infisical is wrong.
+8. Only now add it to the backups: mount
+   `/docker/GuestPortal/data:/source/guestportal/data:ro` in
+   `Duplicati/docker-compose.yml`, then add a Duplicati job for it.
 
 ### 6. Switch UniFi over
 
-In UniFi's hotspot settings for the guest network:
-
-1. Choose **External Portal Server** and enter `10.210.40.10`.
-2. Under **Pre-Authorization Allowances**, list `10.210.40.10`. The Docker host's own
-   address must not be there: an allowance covers every port, so guests would reach
-   Traefik and every service behind it. DNS has a firewall rule of its own
-   ("Guest DNS to AdGuard") and doesn't need an allowance.
-3. Leave "Secure Portal" and HTTPS redirection off.
-4. Save all of it in one go, so guests are never sent to a page they can't reach.
-5. Add a firewall rule so the guide stays reachable after sign-in whatever UniFi does
-   with allowances: **Allow** Hotspot → Internal, `10.210.40.10`, TCP 80, with return
-   traffic allowed.
+1. Add a firewall rule so the guide stays reachable after sign-in: **Allow**
+   Hotspot → Internal, `10.210.40.10`, TCP 80 and 443, with return traffic allowed.
+2. In the Guest network's DHCP settings, set the DNS server to the gateway,
+   `10.210.70.1`. Access points look names up for guests who haven't signed in, and
+   AdGuard on `10.210.40.2` didn't work for that. Guests go without AdGuard's ad
+   blocking in return.
+3. In the hotspot settings, save all of this in one go:
+   - Choose **External Portal Server** and enter `http://10.210.40.10`. Not `https://`
+     and not the name: sign-in has to work without DNS and without a certificate.
+   - Under **Pre-Authorization Allowances**, list `10.210.40.10`. The Docker host's own
+     address must not be there: an allowance covers every port, so guests would reach
+     Traefik and every service behind it.
+   - Leave "Secure Portal" and HTTPS redirection off.
 
 Then test with a phone: forget the guest WiFi, join it again, and enter your code. A
 phone that's already authorised won't see the page until you unauthorise it in
-UniFi. Once online, check that `http://wifi.valdeze.ch` shows the guide and that the
+UniFi. Once online, check that `https://wifi.valdeze.ch` shows the guide and that the
 phone **can't** open `https://10.210.40.2`.
+
+If nothing pops up, open `http://10.210.40.10` on the phone. If that works but names
+don't, restart the access point.
 
 This first sign-in is also the real test of the API key, because `check.js` only
 reads. If the page says the router isn't answering and the log of `guest-portal` shows

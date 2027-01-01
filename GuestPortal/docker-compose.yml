@@ -1,13 +1,17 @@
 # GuestPortal -- sign-in page and local guide for the guest WiFi. Read README.md
 # before the first deploy: UniFi, DNS and the guest firewall need a change each.
 #
-#   guest phone --> guest-door (10.210.40.10:80) --socket--> guest-portal
+#   guest phone --> guest-door (10.210.40.10, ports 80 and 443) --socket--> guest-portal
 #   you --> Traefik --> guest-portal:8080
 #
 # The door has an address of its own because UniFi can only send guests to
 # port 80 of an IP, and port 80 of the host is Traefik with every other service
 # behind it. A container with its own address can't talk to its host, so the
 # portal itself, which needs Authentik and DNS there, stays on the usual network.
+#
+# Signing in is plain HTTP, because that is how UniFi sends guests here. The
+# guide they come back to, https://wifi.valdeze.ch, has a certificate of its own
+# from guest-cert. The wildcard one stays in Traefik: its key opens everything.
 
 x-app: &app
     build:
@@ -17,7 +21,7 @@ x-app: &app
         pull: true
     # Change the tag whenever GuestPortal/app changes; that is what triggers a
     # rebuild.
-    image: homelab-guest-portal:1.0.0
+    image: homelab-guest-portal:1.1.0
     pull_policy: missing
     restart: unless-stopped
     user: "1000:1000"
@@ -51,6 +55,65 @@ services:
             - ./data:/data
             - door:/door
 
+    # Gets the certificate for the guide and renews it about a month early.
+    # Nothing waits for it: without a certificate the guide is plain HTTP.
+    guest-cert:
+        image: goacme/lego:v5.10.3
+        container_name: guest-cert
+        restart: unless-stopped
+        # lego does one round and exits. An hour between failures stays within
+        # Let's Encrypt's limits.
+        entrypoint: ["/bin/sh", "-c"]
+        command:
+            - |
+                trap 'exit 0' TERM INT
+                while :; do
+                    if lego run; then
+                        # Key first: the portal ignores a pair that doesn't match.
+                        for f in key crt; do
+                            cp /acme/certificates/wifi.valdeze.ch.$$f /tls/new &&
+                            chown 1000:1000 /tls/new &&
+                            mv /tls/new /tls/wifi.valdeze.ch.$$f
+                        done
+                        pause=43200
+                    else pause=3600; fi
+                    sleep $$pause & wait $$!
+                done
+        environment:
+            LEGO_ACCEPT_TOS: "true"
+            LEGO_DOMAINS: wifi.valdeze.ch
+            LEGO_KEY_TYPE: EC256
+            LEGO_PATH: /acme
+            LEGO_LOG_FORMAT: text
+            LEGO_DNS: cloudflare
+            # Not the resolver at home: it answers *.valdeze.ch itself.
+            LEGO_DNS_RESOLVERS: 1.1.1.1:53
+            CF_DNS_API_TOKEN_FILE: /run/secrets/cloudflare_dns_api_token
+        # Root, to read the token whoever owns it and to hand the certificate to
+        # the portal's user. Nothing can connect to this container.
+        user: "0:0"
+        read_only: true
+        tmpfs:
+            - /tmp:noexec,nosuid,size=16m
+        cap_drop:
+            - ALL
+        cap_add:
+            - CHOWN
+            - DAC_OVERRIDE
+        security_opt:
+            - no-new-privileges:true
+        volumes:
+            - acme:/acme
+            - tls:/tls
+            # Traefik's token, which may edit DNS for the whole domain. No
+            # other container here gets it.
+            - type: bind
+              source: /docker/Traefik/secrets/cloudflare_dns_api_token
+              target: /run/secrets/cloudflare_dns_api_token
+              read_only: true
+              bind:
+                  create_host_path: false
+
     guest-portal:
         <<: *app
         container_name: guest-portal
@@ -60,8 +123,10 @@ services:
 
         environment:
             ADMIN_BASE_URL: https://wifi-admin.valdeze.ch
-            # What guests type to see the guide again. Plain HTTP on purpose.
-            GUEST_URL: http://wifi.valdeze.ch
+            # What guests type to see the guide again.
+            GUEST_URL: https://wifi.valdeze.ch
+            GUEST_TLS_CERT: /tls/wifi.valdeze.ch.crt
+            GUEST_TLS_KEY: /tls/wifi.valdeze.ch.key
             # The guest network in UniFi. Anyone else is at home already and
             # sees the guide without a code.
             GUEST_SUBNET: 10.210.70.0/26
@@ -84,6 +149,7 @@ services:
         volumes:
             - ./data:/data
             - door:/door
+            - tls:/tls:ro
 
         networks:
             - shared-services
@@ -114,7 +180,7 @@ services:
             guest-portal:
                 condition: service_healthy
         sysctls:
-            # Lets a normal user open port 80.
+            # Lets a normal user open ports 80 and 443.
             net.ipv4.ip_unprivileged_port_start: 0
         volumes:
             - door:/door
@@ -132,6 +198,8 @@ services:
 
 volumes:
     door:
+    acme:
+    tls:
 
 networks:
     shared-services:

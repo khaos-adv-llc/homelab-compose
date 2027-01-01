@@ -15,6 +15,7 @@ import { createCache } from './cache.js';
 import { createTransit } from './transit.js';
 import { createWeather } from './weather.js';
 import { LANGS, T, pickLang } from './i18n.js';
+import { createCertificate, createTlsServer } from './tls.js';
 import { busBlock, page, tripBlock, tripNote } from './pages.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -128,15 +129,24 @@ function guide({ cfg, content, weather, transit, stateOf, preview = false, log }
   return router;
 }
 
-export function createGuestApp({ cfg, passes, content, weather, transit, log = console }) {
+export function createGuestApp({ cfg, passes, content, weather, transit, certificate, log = console }) {
   const app = base({ secure: false });
   // On the socket, every request comes from door.js and its word is good. On a
   // port, a visitor could write that header themselves, so it is ignored.
   const viaDoor = typeof cfg.guestListen === 'string';
   app.use((req, res, next) => {
-    const ip = viaDoor ? req.headers['x-forwarded-for'] : req.socket.remoteAddress;
+    // Over HTTPS the door can't touch the headers, so it names the visitor
+    // outside them; see tls.js.
+    const ip = req.socket.guestIp ?? (viaDoor ? req.headers['x-forwarded-for'] : req.socket.remoteAddress);
     Object.defineProperty(req, 'ip', { value: (ip || '').replace(/^::ffff:/, '') });
     next();
+  });
+  // Only for those who came by name. UniFi sends new guests to the bare address,
+  // and signing in there has to work whatever state the certificate is in.
+  const name = new URL(cfg.guestUrl).host;
+  app.use((req, res, next) => {
+    if (req.socket.guestIp || req.method !== 'GET' || req.headers.host !== name || !certificate?.ready()) { next(); return; }
+    res.redirect(`https://${name}${req.path.startsWith('//') ? '/' : req.url}`);
   });
   // If the router is down, show the sign-in page rather than an error.
   const stateOf = (req) => passes.state(req.ip).catch((err) => { log.error(`guest state: ${err.message}`); return 'code'; });
@@ -179,7 +189,7 @@ const notice = ([, title, text, action]) => `<!doctype html><html lang="en"><hea
 <meta name="color-scheme" content="light dark"><title>${title}</title><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/admin.css"></head>
 <body><main class="alone"><img src="/icon.svg" alt="" width="56" height="56"><h1>${title}</h1><p>${text}</p><p><a class="button" href="/auth/login">${action}</a></p></main></body></html>`;
 
-export function createAdminApp({ cfg, passes, content, weather, transit, auth, db, log = console }) {
+export function createAdminApp({ cfg, passes, content, weather, transit, auth, db, certificate, log = console }) {
   const app = base(cfg);
   const show = (res, which) => res.status(NOTICES[which][0]).type('html').send(notice(NOTICES[which]));
 
@@ -227,6 +237,7 @@ export function createAdminApp({ cfg, passes, content, weather, transit, auth, d
     res.json({
       user: req.user, guestUrl: cfg.guestUrl, today: swissDate.format(new Date()),
       gateway: { ok, checkedAt, error, waiting: passes.waiting() },
+      https: certificate && { ok: certificate.ready(), until: certificate.until() },
       ...passes.list(), settings: content.settings(), places: content.places(),
       activity: db.all('SELECT at, actor, action FROM audit ORDER BY id DESC LIMIT 100'),
     });
@@ -268,16 +279,18 @@ export function build(cfg, { fetch, log } = {}) {
   const cached = createCache();
   const transit = createTransit({ cached, fetch });
   const weather = createWeather({ cached, place: cfg.weather, fetch });
-  const parts = { cfg, db, unifi, content, passes, transit, weather, auth: createAuth({ cfg, db }), log };
+  const certificate = cfg.guestTls && createCertificate(cfg.guestTls, log);
+  const parts = { cfg, db, unifi, content, passes, transit, weather, certificate, auth: createAuth({ cfg, db }), log };
   return { ...parts, guestApp: createGuestApp(parts), adminApp: createAdminApp(parts) };
 }
 
 export function start(cfg, options) {
   const parts = build(cfg, options);
-  const { passes, db } = parts;
-  // A crash leaves the old socket file behind, and it would be in the way.
-  if (typeof cfg.guestListen === 'string') fs.rmSync(cfg.guestListen, { force: true });
+  const { passes, db, certificate } = parts;
+  // A crash leaves the old socket files behind, and they would be in the way.
+  for (const file of [cfg.guestListen, cfg.guestTls?.listen]) if (typeof file === 'string') fs.rmSync(file, { force: true });
   const guest = parts.guestApp.listen(cfg.guestListen, () => console.log(`Guest page on ${cfg.guestListen}`));
+  const secure = certificate && createTlsServer(parts.guestApp, certificate).listen(cfg.guestTls.listen, () => console.log(`Guest page, encrypted, on ${cfg.guestTls.listen}`));
   const admin = parts.adminApp.listen(cfg.adminPort, () => console.log(`Admin page on :${cfg.adminPort}`));
   let last;
   const sweep = () => passes.sweep().then(() => 'connected', (err) => err.message).then((state) => {
@@ -286,13 +299,14 @@ export function start(cfg, options) {
   });
   sweep();
   parts.weather().catch(() => {});
-  const timer = setInterval(sweep, SWEEP_MS);
+  const timer = setInterval(() => { sweep(); certificate?.reload(); }, SWEEP_MS);
   const stop = (done) => {
     clearInterval(timer);
-    let open = 2;
-    for (const s of [guest, admin]) { s.close(() => { if (--open === 0) { db.close(); done?.(); } }); s.closeIdleConnections(); }
+    const servers = [guest, admin, secure].filter(Boolean);
+    let open = servers.length;
+    for (const s of servers) { s.close(() => { if (--open === 0) { db.close(); done?.(); } }); s.closeIdleConnections(); }
   };
-  return { ...parts, guest, admin, stop };
+  return { ...parts, guest, secure, admin, stop };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

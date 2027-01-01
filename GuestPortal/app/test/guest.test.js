@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import https from 'node:https';
+import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { loadConfig, subnet } from '../config.js';
@@ -10,7 +14,7 @@ import { advise, sbbLink } from '../transit.js';
 import { bestDay } from '../weather.js';
 import { html, openState } from '../pages.js';
 import { LANGS, T, pickLang } from '../i18n.js';
-import { createDoor } from '../door.js';
+import { createDoor, createTlsDoor } from '../door.js';
 import { mockOidc, mockUnifi } from './mocks.js';
 
 const DAY = 86_400_000;
@@ -228,6 +232,95 @@ test('someone at home sees the guide without a code', async (t) => {
   const { go } = await rig(t, { GUEST_SUBNET: '10.0.0.0/24' });
   const text = await (await go('/')).text();
   assert.match(text, /id="trip-form"/);
+});
+
+// ---- HTTPS -----------------------------------------------------------------
+
+function newPair(dir) {
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '30', '-subj', '/CN=wifi.test', '-keyout', path.join(dir, 'key'), '-out', path.join(dir, 'crt')], { stdio: 'ignore' });
+}
+
+// The real arrangement: both doors, both sockets, and a certificate.
+async function secureRig(t, { pair = true } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tls-'));
+  if (pair) newPair(dir);
+  const at = (name) => path.join(dir, name);
+  const r = await rig(t, { GUEST_LISTEN: at('guest.sock'), GUEST_URL: 'https://wifi.test', GUEST_TLS_CERT: at('crt'), GUEST_TLS_KEY: at('key'), GUEST_TLS_LISTEN: at('tls.sock') });
+  const doors = [createDoor(at('guest.sock')), createTlsDoor(at('tls.sock'))];
+  const [httpPort, tlsPort] = await Promise.all(doors.map((d) => new Promise((ok) => { d.listen(0, '127.0.0.1', () => ok(d.address().port)); })));
+  t.after(() => { for (const d of doors) d.close(); doors[0].closeAllConnections(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const ask = (port, lib) => (url, { method = 'GET', headers = {}, body } = {}) => new Promise((ok, fail) => {
+    const req = lib.request({ host: '127.0.0.1', port, path: url, method, headers: { host: 'wifi.test', ...headers }, rejectUnauthorized: false, agent: false }, async (res) => {
+      let text = '';
+      for await (const chunk of res) text += chunk;
+      ok({ status: res.statusCode, headers: res.headers, text, serial: res.socket.getPeerCertificate?.().serialNumber });
+    });
+    req.on('error', fail);
+    req.setTimeout(5000, () => req.destroy(new Error('timeout')));
+    req.end(body);
+  });
+  return { ...r, dir, tlsPort, overHttps: ask(tlsPort, https), overHttp: ask(httpPort, http) };
+}
+
+test('over HTTPS the door still names the real visitor, whatever they claim', async (t) => {
+  const { gw, pass, overHttps } = await secureRig(t);
+  gw.join('127.0.0.1', PHONE);
+  gw.join('127.0.0.9', '02:00:00:00:00:99');
+  const res = await overHttps('/connect', { method: 'POST', headers: { 'x-forwarded-for': '127.0.0.9', 'content-type': 'application/x-www-form-urlencoded' }, body: `code=${pass().code}` });
+  assert.equal(res.headers.location, './');
+  assert.deepEqual(gw.calls.map((c) => c.mac), [PHONE]);
+  assert.match((await overHttps('/')).text, /class="status"/);
+  for (const url of ['/admin.js', '/auth/login', '/healthz', '/preview/']) assert.equal((await overHttps(url)).status, 302, url);
+  assert.equal((await overHttps('/')).headers['strict-transport-security'], undefined);
+});
+
+test('by name the guide moves to HTTPS; signing in by address never does', async (t) => {
+  const { gw, pass, overHttp } = await secureRig(t);
+  gw.join('127.0.0.1', PHONE);
+  assert.equal((await overHttp('/?lang=de')).headers.location, 'https://wifi.test/?lang=de');
+  assert.equal((await overHttp('//evil.test/')).headers.location, 'https://wifi.test/');
+  const byAddress = { host: '10.0.0.1' };
+  assert.match((await overHttp('/', { headers: byAddress })).text, /name="code"/);
+  const res = await overHttp('/connect', { method: 'POST', headers: { ...byAddress, 'content-type': 'application/x-www-form-urlencoded' }, body: `code=${pass().code}` });
+  assert.equal(res.headers.location, './');
+  assert.equal((await overHttp('/', { headers: byAddress })).status, 200);
+});
+
+test('without a valid certificate the guide stays on HTTP, and a new one is picked up', async (t) => {
+  const { app, dir, overHttp, overHttps } = await secureRig(t, { pair: false });
+  assert.equal((await overHttp('/')).status, 200);
+  await assert.rejects(overHttps('/'));
+  newPair(dir);
+  app.certificate.reload();
+  assert.equal((await overHttp('/')).status, 302);
+  const first = (await overHttps('/')).serial;
+  const old = fs.readFileSync(path.join(dir, 'crt'));
+  newPair(dir);
+  const fresh = fs.readFileSync(path.join(dir, 'crt'));
+  fs.writeFileSync(path.join(dir, 'crt'), old); // key renewed, certificate not yet
+  app.certificate.reload();
+  assert.equal((await overHttps('/')).serial, first);
+  fs.writeFileSync(path.join(dir, 'crt'), fresh);
+  app.certificate.reload();
+  assert.notEqual((await overHttps('/')).serial, first);
+  const later = Date.now() + 31 * DAY;
+  t.mock.method(Date, 'now', () => later);
+  assert.equal(app.certificate.ready(), false);
+  assert.equal((await overHttp('/')).status, 200);
+  await assert.rejects(overHttps('/'));
+});
+
+test('junk on the HTTPS port harms nobody', async (t) => {
+  const { dir, tlsPort, overHttps } = await secureRig(t);
+  const send = (where, bytes) => new Promise((ok) => {
+    const s = net.connect(where, () => s.write(bytes));
+    s.on('error', () => {}); s.on('close', ok); s.resume();
+  });
+  await send({ port: tlsPort, host: '127.0.0.1' }, 'GET / HTTP/1.1\r\n\r\n');
+  await send({ path: path.join(dir, 'tls.sock') }, 'not an address\n');
+  await send({ path: path.join(dir, 'tls.sock') }, 'x'.repeat(5000));
+  net.connect(tlsPort, '127.0.0.1').on('error', () => {}).destroy();
+  assert.equal((await overHttps('/')).status, 200);
 });
 
 // ---- Admin -----------------------------------------------------------------

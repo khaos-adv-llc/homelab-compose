@@ -26,6 +26,8 @@ export function loadConfig(env = process.env) {
     // The socket door.js passes guests through. A port number also works, and is
     // what the tests and dev.js use.
     guestListen: get('GUEST_LISTEN', '/door/guest.sock'),
+    // HTTPS for the guide, if there is a certificate for it. See tls.js.
+    guestTls: get('GUEST_TLS_CERT') ? { listen: get('GUEST_TLS_LISTEN', '/door/guest-tls.sock'), cert: get('GUEST_TLS_CERT'), key: get('GUEST_TLS_KEY') } : null,
     adminPort: Number(get('ADMIN_PORT', '8080')),
     dbPath: get('DB_PATH', '/data/guests.db'),
     baseUrl: (need('ADMIN_BASE_URL') || '').replace(/\/+$/, ''),
@@ -56,6 +58,7 @@ export function loadConfig(env = process.env) {
   if (!cfg.unifi.apiKey && !(cfg.unifi.username && cfg.unifi.password)) {
     problems.push('UNIFI_API_KEY (or UNIFI_USERNAME and UNIFI_PASSWORD)');
   }
+  if (cfg.guestTls && !cfg.guestTls.key) problems.push('GUEST_TLS_KEY');
   try { subnet(cfg.guestSubnet); } catch { problems.push('GUEST_SUBNET (such as 10.0.0.0/24)'); }
   if (problems.length) throw new Error(`Missing or invalid configuration: ${problems.join(', ')}`);
   if (/^\d+$/.test(cfg.guestListen)) cfg.guestListen = Number(cfg.guestListen);
