@@ -70,16 +70,6 @@ The key then lives in `/Connect` only. **To rotate it, change it there and redep
 Connect and GuestPortal.** The machine identity that reads the secrets needs access
 to both folders.
 
-Arcane shares provider values between all stacks, and the newest provider wins when a
-name exists twice. A reference that doesn't resolve would therefore break Connect too.
-Check that both folders give the same value, before you deploy either:
-
-```bash
-sudo /home/tuckeraa/homelab-compose/scripts/env-cutover.sh collisions Connect GuestPortal
-```
-
-It should say `shared (same value): CONNECT_UNIFI_API_KEY`.
-
 - `GUEST_PORTAL_NIC` is the host's network card that has `10.210.40.2`:
 
   ```bash
@@ -95,28 +85,50 @@ It should say `shared (same value): CONNECT_UNIFI_API_KEY`.
 
 ### 5. Deploy
 
-1. Merge to `main` first: the image builds from there.
-2. Run `render-env.sh GuestPortal`, or add an Arcane provider for it.
-3. With that `.env` in place, let Docker check the file. It changes nothing:
+Keep to this order. Arcane creates `/docker/GuestPortal` on the first sync and refuses
+if the folder is already there, and both `render-env.sh` and Duplicati would create it.
+
+1. Merge to `main`: the image builds from there.
+2. In Arcane, add a Git Sync named `GuestPortal` for `GuestPortal/docker-compose.yml`,
+   and sync it. Don't deploy yet. From v3.5.0 on, this works without an `.env`.
+3. Update the checkout on the host and write the secrets:
 
    ```bash
-   cd /docker/GuestPortal && docker compose config --quiet
+   cd /home/tuckeraa/homelab-compose && git pull && sudo scripts/render-env.sh GuestPortal
    ```
 
-4. Deploy the stack from Arcane. If the first Git Sync says the directory already
-   exists, Duplicati was redeployed first; `Connect/README.md` has the fix.
-5. Check the gateway settings. This only reads:
+   An Arcane provider for `/GuestPortal` works too; see
+   [`SECRETS-MIGRATION.md`](../scripts/SECRETS-MIGRATION.md).
+4. Check that the shared key resolves. Arcane shares provider values between all stacks,
+   and the newest provider wins when a name exists twice, so a reference that doesn't
+   resolve could break Connect too:
+
+   ```bash
+   sudo /home/tuckeraa/homelab-compose/scripts/env-cutover.sh collisions Connect GuestPortal
+   ```
+
+   It should say `shared (same value): CONNECT_UNIFI_API_KEY`.
+5. Let Docker check the file. It changes nothing, and no output means it's fine:
+
+   ```bash
+   cd /docker/GuestPortal && sudo docker compose config --quiet
+   ```
+
+6. Deploy the stack from Arcane.
+7. Check the gateway settings. This only reads:
 
    ```bash
    docker exec guest-portal node check.js
    ```
 
-6. From a device on the home network, open `http://wifi.valdeze.ch`. It should show
+8. From a device on the home network, open `http://wifi.valdeze.ch`. It should show
    the guide. The Docker host itself can't open it, which is normal. If nothing can,
    check that the host's switch port accepts a second MAC address and that
    `GUEST_PORTAL_NIC` is the right card.
-7. At `wifi-admin.valdeze.ch`, create a pass for yourself.
-8. Add a Duplicati job for `/source/guestportal/data`.
+9. At `wifi-admin.valdeze.ch`, create a pass for yourself.
+10. Only now add it to the backups: mount
+    `/docker/GuestPortal/data:/source/guestportal/data:ro` in
+    `Duplicati/docker-compose.yml`, then add a Duplicati job for it.
 
 ### 6. Switch UniFi over
 
