@@ -75,6 +75,7 @@ services:
             - /docker/Authentik/templates:/source/authentik/templates:ro
             - /docker/Authentik/certs:/source/authentik/certs:ro
             - /docker/YTzero/data:/source/ytzero/data:ro
+            - /docker/Connect/data:/source/connect/data:ro
             - /docker/Infisical:/source/Infisical:ro
             - /docker/Traefik:/source/Traefik:ro
             - /docker/TraefikLogDashboard:/source/TraefikLogDashboard:ro

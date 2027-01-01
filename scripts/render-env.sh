@@ -38,7 +38,7 @@ ARCANE_MANAGED_LIST="${ARCANE_MANAGED_LIST:-/docker/.infisical/arcane-managed}" 
 # secrets path (/<stack>) -- all three now use the real on-host directory
 # names confirmed via `tree -L 2 /docker` plus a couple of targeted `grep`s
 # on Sept 16, 2026 (see homelab-context-brief_1.md's "Real On-Host Directory
-# Names" table). All 19 stacks are listed here, including `postgres`
+# Names" table). All 20 stacks are listed here, including `postgres`
 # (central Postgres already uses Docker secrets files for its own DB
 # credentials, but this still renders anything else its compose references)
 # and low/no-secret stacks like AdGuardHome/FileBrowser/
@@ -51,6 +51,7 @@ STACKS=(
     Authentik
     AuthentikOutpost
     Cloudflared
+    Connect
     Duplicati
     EdgeGateway
     FileBrowser

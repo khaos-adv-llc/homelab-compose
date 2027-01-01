@@ -153,7 +153,9 @@ logins from anywhere), **Mealie** (`meals.valdeze.ch` -- shared with people
 outside the house), **YTzero** (`yt.valdeze.ch`), the
 **FluxerDiscordBridge panel** (`fluxerbridge.valdeze.ch` -- other Discord/
 Fluxer community members and OAuth redirect callbacks need it, not just
-Tucker), and **AdGuard Home's DoH endpoint** (`doh.valdeze.ch`). Any
+Tucker), **Connect** (`connect.valdeze.ch` -- people renew their VPN access
+here, so it can't sit behind that VPN), and **AdGuard Home's DoH endpoint**
+(`doh.valdeze.ch`). Any
 other service found still holding a Pangolin resource in
 Pangolin's own dashboard should have that resource deleted -- this repo
 can only change compose files, not Pangolin's dashboard config, so that
@@ -178,6 +180,7 @@ there's no internal-only alias, so don't invent one.
 | [`Authentik`](./Authentik/README.md) | Authentik core (identity provider): Postgres + server + worker |
 | [`AuthentikOutpost`](./AuthentikOutpost/README.md) | Authentik's LDAP outpost |
 | [`Cloudflared`](./Cloudflared/README.md) | Standalone Cloudflare Tunnel container — a deliberate standby/fallback path, not the primary external-access route |
+| [`Connect`](./Connect/README.md) | Self-service WireGuard profiles for Authentik users (`connect.valdeze.ch`), built from this repo |
 | [`EdgeGateway`](./EdgeGateway/README.md) | `newt` (Pangolin) — the primary external-access path |
 | [`FileBrowser`](./FileBrowser/README.md) | Simple web file manager for the media library |
 | [`HomeAssistant`](./HomeAssistant/README.md) | Home Assistant + Matter server + Mosquitto + Scrypted + Music Assistant |
@@ -332,7 +335,7 @@ directly before building on top of any of them:
   still needs to be stopped by hand. Pangolin (`newt`, in `EdgeGateway/`)
   is now the sole external-exposure mechanism, and only for the minimal
   exception list above (Authentik, Mealie, YTzero, FluxerDiscordBridge
-  panel, and AdGuard Home's DoH endpoint) -- not the default path for
+  panel, Connect, and AdGuard Home's DoH endpoint) -- not the default path for
   anything else.
 
 ## Why is Duplicati inside `ServarrSuite/`?

@@ -1,0 +1,27 @@
+{
+  "name": "connect",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Self-service WireGuard profiles: Authentik login in front, UniFi gateway behind.",
+  "main": "server.js",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "check": "node check.js",
+    "test": "node --test test/*.test.js",
+    "dev": "node test/dev.js"
+  },
+  "devDependencies": {
+    "jose": "^6.2.18"
+  },
+  "dependencies": {
+    "@fontsource-variable/overpass": "^6.0.2",
+    "express": "^5.3.0",
+    "openid-client": "^6.9.1",
+    "qrcode-generator": "^2.0.4",
+    "tweetnacl": "^1.0.3"
+  }
+}

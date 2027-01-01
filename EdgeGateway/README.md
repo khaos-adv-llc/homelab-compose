@@ -14,9 +14,9 @@ It no longer is. Almost every service is now internal-only via Traefik at
 tunnel instead of through Pangolin. `newt` now only needs to route a
 minimal exception list: Authentik (`auth.valdeze.ch`), Mealie
 (`meals.valdeze.ch`), YTzero (`yt.valdeze.ch`), the FluxerDiscordBridge
-panel (`fluxerbridge.valdeze.ch`), and AdGuard Home's DoH endpoint
-(`doh.valdeze.ch`) -- services that genuinely need to work without the
-VPN. Don't delete any of these five during a Pangolin resource cleanup.
+panel (`fluxerbridge.valdeze.ch`), Connect (`connect.valdeze.ch`), and
+AdGuard Home's DoH endpoint (`doh.valdeze.ch`) -- services that genuinely
+need to work without the VPN. Don't delete any of these six during a Pangolin resource cleanup.
 
 The standalone Cloudflare Tunnel
 in `Cloudflared/` has been decommissioned entirely (it was never carrying
