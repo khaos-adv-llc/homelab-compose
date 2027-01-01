@@ -2,6 +2,27 @@
 # gateway. Read README.md before the first deploy: it needs a VPN server of its
 # own, or everyone who uses it gets into the Management network.
 services:
+    # Runs for a moment on every deploy, then exits: gives the data folder to
+    # the user Connect runs as, whoever created it. Arcane treats it as a
+    # one-off job, so "exited" is its normal state.
+    connect-setup:
+        image: busybox:1.37
+        container_name: connect-setup
+        restart: "no"
+        user: "0:0"
+        command: ["chown", "-R", "1000:1000", "/data"]
+        read_only: true
+        network_mode: none
+        cap_drop:
+            - ALL
+        cap_add:
+            - CHOWN
+            - DAC_OVERRIDE
+        security_opt:
+            - no-new-privileges:true
+        volumes:
+            - ./data:/data
+
     connect:
         build:
             # A Git URL, not ./app: Arcane only syncs this compose file. The
@@ -14,6 +35,9 @@ services:
         pull_policy: missing
         container_name: connect
         restart: unless-stopped
+        depends_on:
+            connect-setup:
+                condition: service_completed_successfully
 
         user: "1000:1000"
         read_only: true

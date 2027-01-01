@@ -87,21 +87,15 @@ If the key is refused for VPN clients, set `UNIFI_USERNAME` and
 
 ### 5. Before merging to `main`
 
-1. Create the data folder. If Duplicati redeploys first, Docker creates it owned
-   by root and Connect can't start; running this afterwards repairs it:
-
-   ```bash
-   sudo install -d -o 1000 -g 1000 /docker/Connect /docker/Connect/data
-   ```
-
-2. Put the five values from `.env.example` in Infisical under `/Connect`. The
-   hourly render includes Connect once this is merged.
+Put the five values from `.env.example` in Infisical under `/Connect`. The hourly
+render includes Connect once this is merged.
 
 ### 6. Deploy
 
 1. Run `render-env.sh Connect`, or add an Arcane provider for it.
 2. Deploy the stack from Arcane. The image builds from `main`, so this only
-   works after merging.
+   works after merging. The `connect-setup` job prepares `/docker/Connect/data`
+   on each deploy and then exits, so there is no folder to create by hand.
 3. Check the gateway settings. This only reads:
 
    ```bash
