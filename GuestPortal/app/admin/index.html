@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Guest WiFi admin</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/admin.css">
+<script src="/admin.js" type="module"></script>
+</head>
+<body>
+<header class="top">
+  <p class="brand"><img src="/icon.svg" alt="" width="28" height="28"><span id="wifi">Guest WiFi</span></p>
+  <nav aria-label="Main"><ul id="nav"></ul></nav>
+  <p class="who"><a href="/preview/" target="_blank">View guest page</a><button type="button" class="text" id="logout">Sign out</button></p>
+</header>
+<p id="gateway" class="banner" role="status" hidden></p>
+<main id="main" tabindex="-1"><p>Loading…</p></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+</body>
+</html>
