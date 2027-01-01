@@ -12,6 +12,7 @@ You manage it at `wifi-admin.valdeze.ch`:
 | Guest page | Heading, a message for today, house notes, your contact details, in four languages |
 | Things to do | Places, their order, opening days and seasons |
 | Travel | Your bus stop, popular destinations, Saver Day Pass prices |
+| Lamp | Which Home Assistant lamp guests can control, and what it's called |
 | Settings | Defaults for new passes, and a speed limit |
 
 A pass has a code, a last day and a device limit. At the end of that day its
@@ -156,7 +157,31 @@ a refusal, set `UNIFI_USERNAME` and `UNIFI_PASSWORD` in the compose file instead
 
 To go back, choose the previous portal type in the same place.
 
+### 7. The lamp (optional)
+
+Guests can switch one Home Assistant lamp, dim it and change how warm its light is.
+
+1. In Home Assistant, add a user for the portal (Settings → People → Users). Leave
+   **Administrator** off and allow local access only.
+2. Sign in as that user in a private window. In its profile, under Security, create a
+   long-lived access token.
+3. Save it in Infisical under `/GuestPortal` as `GUEST_PORTAL_HA_TOKEN`, then redeploy
+   GuestPortal.
+4. Under **Lamp** at `wifi-admin.valdeze.ch`, choose the lamp and turn on "Show the
+   lamp to guests". If an automation controls the lamp too, choose the toggle that
+   pauses it under "Manual override".
+
+Home Assistant can't limit a token to one lamp: this one can control everything that
+user can. The limit is in `app/lamp.js`, which only ever sends changes to the lamp you
+chose. The token stays in `guest-portal`; the door never has it. To cut the portal
+off, delete the token in Home Assistant.
+
 ## Good to know
+
+- **Who can use the lamp?** Devices with internet access on the guest WiFi, until
+  their pass ends, wherever they are in its range. Anyone who opens the guide from
+  another network doesn't see it. "View guest page" in the admin page does, and it
+  controls the real lamp.
 
 - **How sure is it that they're guests?** A neighbour can join the WiFi but gets
   nowhere without a code. Ten wrong codes block that device for ten minutes. The

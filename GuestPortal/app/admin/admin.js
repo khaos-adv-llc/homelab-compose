@@ -3,7 +3,7 @@ const LANGS = { en: 'English', de: 'Deutsch', fr: 'Français', it: 'Italiano' };
 const CATS = { sights: 'Sights', outdoors: 'Outdoors', food: 'Food and drink', family: 'Families', trip: 'Day trips' };
 const DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const PAGES = { guests: 'Guests', page: 'Guest page', places: 'Things to do', travel: 'Travel', settings: 'Settings' };
+const PAGES = { guests: 'Guests', page: 'Guest page', places: 'Things to do', travel: 'Travel', lamp: 'Lamp', settings: 'Settings' };
 
 // Everything from the server goes through textContent, never innerHTML.
 function h(tag, props = {}, ...children) {
@@ -296,6 +296,28 @@ function places() {
       : h('div', { cls: 'empty' }, h('p', {}, 'Nothing here yet. Add the places you’d send a friend to.'))];
 }
 
+// ---- The lamp --------------------------------------------------------------
+
+function lamp() {
+  const s = data.settings.lamp;
+  const head = h('div', { cls: 'head' }, h('div', {}, h('h1', {}, 'Lamp'), h('p', { cls: 'soft' }, 'One lamp your guests can switch, dim and make warmer or cooler. Only devices with internet access on the guest WiFi see it.')));
+  const body = h('div', {}, h('p', { cls: 'soft' }, 'Asking Home Assistant…'));
+  api('/lamps').then((found) => {
+    if (!found.connected) { body.replaceChildren(h('div', { cls: 'empty' }, h('h2', {}, 'Home Assistant isn’t connected'), h('p', {}, 'Add GUEST_PORTAL_HA_TOKEN in Infisical and redeploy. The setup notes of GuestPortal explain how.'))); return; }
+    const t = texts(s, [['name', 'Name guests see', 40]]);
+    // Keep a choice Home Assistant no longer lists, rather than changing it silently.
+    const options = (list, value, none) => [h('option', { value: '' }, none), value && !list.some((x) => x.id === value) && h('option', { value, selected: true }, `${value} (not found)`),
+      list.map((x) => h('option', { value: x.id, selected: x.id === value }, x.name))];
+    body.replaceChildren(settingsForm('lamp', [
+      h('div', { cls: 'block' }, h('label', { cls: 'check' }, h('input', { type: 'checkbox', name: 'show', checked: s.show }), 'Show the lamp to guests'),
+        field('Lamp', h('select', { name: 'entity' }, options(found.lamps, s.entity, 'Choose a lamp'))),
+        field('Manual override', h('select', { name: 'hold' }, options(found.holds, s.hold, 'None')), 'Optional. A Home Assistant toggle that’s turned on whenever a guest uses the lamp, so your automation leaves it alone.')),
+      h('div', { cls: 'block' }, t.el),
+    ], (f) => ({ lamp: { show: f.has('show'), entity: f.get('entity'), hold: f.get('hold'), name: t.draft.name } })));
+  }).catch((err) => { body.replaceChildren(h('p', { cls: 'bad' }, err.message)); });
+  return [head, body];
+}
+
 function settings() {
   const s = data.settings;
   const number = (name, label, max, hint, min = 0) => field(label, h('input', { type: 'number', name, value: s[name], min, max, required: true }), hint);
@@ -306,7 +328,7 @@ function settings() {
   h('details', {}, h('summary', {}, 'Recent changes'), h('ul', { cls: 'log' }, data.activity.map((a) => h('li', {}, h('time', {}, moment(a.at)), `${a.actor} ${a.action}`))))];
 }
 
-const VIEWS = { guests, page: guestPage, places, travel, settings };
+const VIEWS = { guests, page: guestPage, places, travel, lamp, settings };
 addEventListener('hashchange', () => { if (data) draw({ focus: true }); });
 $('#logout').addEventListener('click', async () => { try { await api('/logout', {}); location.href = '/signed-out'; } catch (err) { toast(err.message); } });
 // Keep "on the WiFi now" current, without disturbing anyone who is typing.

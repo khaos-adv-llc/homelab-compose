@@ -1,6 +1,7 @@
 // Everything the host can edit: what it starts as, and what it may contain.
 import crypto from 'node:crypto';
 import { LANGS } from './i18n.js';
+import { isHold, isLamp } from './lamp.js';
 import { UserError } from './passes.js';
 
 export const CATEGORIES = ['sights', 'outdoors', 'food', 'family', 'trip'];
@@ -21,6 +22,7 @@ const DEFAULTS = (cfg) => ({
   upMbps: 0,
   hostName: '',
   hostPhone: '',
+  lamp: { show: false, entity: '', hold: '', name: { en: 'Lamp', de: 'Lampe', fr: 'Lampe', it: 'Lampada' } },
   title: { en: 'Welcome to Aarau', de: 'Willkommen in Aarau', fr: 'Bienvenue à Aarau', it: 'Benvenuti ad Aarau' },
   intro: {
     en: 'The old town is known for its painted gables. Ours shows you the weather.',
@@ -179,6 +181,14 @@ const FORMS = {
     downMbps: whole(v.downMbps, 0, 10_000, 'The download limit'),
     upMbps: whole(v.upMbps, 0, 10_000, 'The upload limit'),
   }),
+  lamp: ({ lamp: v = {} }) => {
+    const [entity, hold] = [String(v.entity ?? ''), String(v.hold ?? '')];
+    if (entity ? !isLamp(entity) : v.show === true) throw new UserError('Choose a lamp.');
+    if (hold && !isHold(hold)) throw new UserError('Choose the switch from the list.');
+    const name = words(v.name, 40, 'The name');
+    if (!Object.values(name).some(Boolean)) throw new UserError('Give the lamp a name.');
+    return { lamp: { show: v.show === true, entity, hold, name } };
+  },
 };
 
 function checkPlace(v) {
@@ -208,11 +218,11 @@ export function createContent({ db, cfg }) {
   const exists = (id) => { if (!db.get('SELECT 1 FROM places WHERE id = ?', id)) throw new UserError('That place no longer exists.', 404); };
 
   return {
-    settings: () => ({ ...defaults, ...db.setting('page', {}), ...db.setting('travel', {}), ...db.setting('access', {}) }),
+    settings: () => ({ ...defaults, ...db.setting('page', {}), ...db.setting('travel', {}), ...db.setting('access', {}), ...db.setting('lamp', {}) }),
     save(form, value, actor) {
       if (!Object.hasOwn(FORMS, form)) throw new UserError('Not found.', 404);
       db.setSetting(form, FORMS[form](value ?? {}));
-      db.audit(actor, { page: 'changed the guest page', travel: 'changed the travel settings', access: 'changed the access settings' }[form]);
+      db.audit(actor, { page: 'changed the guest page', travel: 'changed the travel settings', access: 'changed the access settings', lamp: 'changed the lamp settings' }[form]);
     },
     places: () => db.all('SELECT id, data FROM places ORDER BY position').map((r) => ({ id: r.id, ...JSON.parse(r.data) })),
     savePlace(id, value, actor) {

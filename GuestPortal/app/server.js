@@ -2,6 +2,7 @@
 //   guest   on a local socket; door.js is the only way to it
 //   admin   on a port, behind Traefik and Authentik; guests have no route to it
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import express from 'express';
@@ -13,10 +14,11 @@ import { createContent } from './content.js';
 import { createAuth } from './auth.js';
 import { createCache } from './cache.js';
 import { createTransit } from './transit.js';
+import { createLamp, LampError, readChange } from './lamp.js';
 import { createWeather } from './weather.js';
 import { LANGS, T, pickLang } from './i18n.js';
 import { createCertificate, createTlsServer } from './tls.js';
-import { busBlock, page, tripBlock, tripNote } from './pages.js';
+import { busBlock, lampBlock, page, tripBlock, tripNote } from './pages.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SWEEP_MS = 60_000;
@@ -56,7 +58,7 @@ function fonts(app) {
 
 // The guide itself. `stateOf` decides what the visitor may see; the admin page
 // reuses all of this for its preview.
-function guide({ cfg, content, weather, transit, stateOf, preview = false, log }) {
+function guide({ cfg, content, weather, transit, lamp, stateOf, preview = false, log }) {
   const router = express.Router();
   const seen = new Map();
   const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -74,9 +76,11 @@ function guide({ cfg, content, weather, transit, stateOf, preview = false, log }
     const state = await stateOf(req);
     const inside = state === 'online' || state === 'away';
     const settings = content.settings();
-    const [sky, board] = await Promise.all([orNull(weather()), inside ? orNull(transit.departures(settings.homeStop, settings.hub)) : null]);
+    // The lamp is for guests only, not for everyone who can open the guide.
+    const showLamp = state === 'online' && Boolean(lamp?.available());
+    const [sky, board, light] = await Promise.all([orNull(weather()), inside ? orNull(transit.departures(settings.homeStop, settings.hub)) : null, showLamp ? orNull(lamp.state()) : null]);
     res.type('html').send(page({
-      lang, state, settings, weather: sky, board, preview,
+      lang, state, settings, weather: sky, board, showLamp, light, preview,
       error: Object.hasOwn(T.en.errors, error) ? error : null,
       places: inside ? content.places() : [], guestUrl: cfg.guestUrl, today: swissDate.format(new Date()),
     }));
@@ -91,8 +95,33 @@ function guide({ cfg, content, weather, transit, stateOf, preview = false, log }
     seen.set(who, { minute, count });
     if (seen.size > 2000) seen.clear();
     if (count > REQUESTS_PER_MINUTE) { res.status(429).end(); return; }
+    req.guestState = state;
     next();
   });
+  router.use('/api/lamp', (req, res, next) => {
+    if (req.guestState !== 'online' || !lamp?.available()) { res.status(404).end(); return; }
+    next();
+  });
+  router.get('/api/lamp', async (req, res) => {
+    const light = await orNull(lamp.state().catch((err) => { log.error(`lamp: ${err.message}`); return null; }));
+    res.type('html').send(String(lampBlock(light, { lang: langOf(req) })));
+  });
+  // Guests are known by their address alone, so any website they have open could
+  // post here in their name. Browsers say which site a request comes from. Our own
+  // names only, because a website can also point its name at this address.
+  const names = [cfg.guestUrl, cfg.baseUrl].map((url) => new URL(url).host);
+  const ownPage = (req) => {
+    const { origin, host } = req.headers;
+    if (!URL.canParse(origin ?? '')) return false;
+    const from = new URL(origin);
+    return from.host === host && (names.includes(host) || net.isIP(from.hostname) !== 0);
+  };
+  router.post('/api/lamp', (req, res, next) => { if (ownPage(req) && req.is('application/json')) next(); else res.status(403).end(); },
+    express.json({ limit: '1kb' }), async (req, res) => {
+      const wanted = readChange(req.body);
+      if (!wanted) { res.status(400).end(); return; }
+      try { await lamp.change(wanted); res.status(204).end(); } catch (err) { log.error(`lamp: ${err.message}`); res.status(502).end(); }
+    });
   router.get('/api/buses', async (req, res) => {
     const settings = content.settings();
     res.type('html').send(String(busBlock(await orNull(transit.departures(settings.homeStop, settings.hub)), { lang: langOf(req), settings })));
@@ -129,7 +158,7 @@ function guide({ cfg, content, weather, transit, stateOf, preview = false, log }
   return router;
 }
 
-export function createGuestApp({ cfg, passes, content, weather, transit, certificate, log = console }) {
+export function createGuestApp({ cfg, passes, content, weather, transit, lamp, certificate, log = console }) {
   const app = base({ secure: false });
   // On the socket, every request comes from door.js and its word is good. On a
   // port, a visitor could write that header themselves, so it is ignored.
@@ -168,7 +197,7 @@ export function createGuestApp({ cfg, passes, content, weather, transit, certifi
     }
   });
   fonts(app);
-  app.use(guide({ cfg, content, weather, transit, stateOf, log }));
+  app.use(guide({ cfg, content, weather, transit, lamp, stateOf, log }));
   // Anything else a device asks for while it is held here.
   app.use((req, res) => { if (req.method === 'GET' && req.accepts('html')) res.redirect('/'); else res.status(404).end(); });
   app.use((err, req, res, next) => {
@@ -189,7 +218,7 @@ const notice = ([, title, text, action]) => `<!doctype html><html lang="en"><hea
 <meta name="color-scheme" content="light dark"><title>${title}</title><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/admin.css"></head>
 <body><main class="alone"><img src="/icon.svg" alt="" width="56" height="56"><h1>${title}</h1><p>${text}</p><p><a class="button" href="/auth/login">${action}</a></p></main></body></html>`;
 
-export function createAdminApp({ cfg, passes, content, weather, transit, auth, db, certificate, log = console }) {
+export function createAdminApp({ cfg, passes, content, weather, transit, lamp, auth, db, certificate, log = console }) {
   const app = base(cfg);
   const show = (res, which) => res.status(NOTICES[which][0]).type('html').send(notice(NOTICES[which]));
 
@@ -219,7 +248,7 @@ export function createAdminApp({ cfg, passes, content, weather, transit, auth, d
     next();
   });
   fonts({ get: (url, handler) => app.get(`/preview${url}`, handler) });
-  app.use('/preview', guide({ cfg, content, weather, transit, preview: true, log, stateOf: async (req) => (req.query.state === 'code' ? 'code' : 'online') }));
+  app.use('/preview', guide({ cfg, content, weather, transit, lamp, preview: true, log, stateOf: async (req) => (req.query.state === 'code' ? 'code' : 'online') }));
 
   const api = express.Router();
   api.use((req, res, next) => {
@@ -246,6 +275,13 @@ export function createAdminApp({ cfg, passes, content, weather, transit, auth, d
     const q = String(req.query.q ?? '').trim().slice(0, 80);
     if (q.length < 2) { res.json([]); return; }
     try { res.json(await transit.stops(q)); } catch { throw new UserError('The timetable isn’t answering. Try again in a minute.', 502); }
+  });
+  api.get('/lamps', async (req, res) => {
+    if (!lamp) { res.json({ connected: false }); return; }
+    try { res.json({ connected: true, ...await lamp.choices() }); } catch (err) {
+      if (!(err instanceof LampError)) throw err;
+      throw new UserError(err.message, 502);
+    }
   });
   api.post('/logout', (req, res) => { auth.end(req, res); res.json({}); });
   api.post('/passes', (req, res) => { res.status(201).json(passes.create(req.body, req.user)); });
@@ -279,8 +315,9 @@ export function build(cfg, { fetch, log } = {}) {
   const cached = createCache();
   const transit = createTransit({ cached, fetch });
   const weather = createWeather({ cached, place: cfg.weather, fetch });
+  const lamp = cfg.homeAssistant && createLamp({ cfg: cfg.homeAssistant, settings: content.settings, fetch, log });
   const certificate = cfg.guestTls && createCertificate(cfg.guestTls, log);
-  const parts = { cfg, db, unifi, content, passes, transit, weather, certificate, auth: createAuth({ cfg, db }), log };
+  const parts = { cfg, db, unifi, content, passes, transit, weather, lamp, certificate, auth: createAuth({ cfg, db }), log };
   return { ...parts, guestApp: createGuestApp(parts), adminApp: createAdminApp(parts) };
 }
 

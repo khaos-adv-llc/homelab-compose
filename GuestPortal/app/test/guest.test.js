@@ -15,7 +15,7 @@ import { bestDay } from '../weather.js';
 import { html, openState } from '../pages.js';
 import { LANGS, T, pickLang } from '../i18n.js';
 import { createDoor, createTlsDoor } from '../door.js';
-import { mockOidc, mockUnifi } from './mocks.js';
+import { mockHome, mockOidc, mockUnifi } from './mocks.js';
 
 const DAY = 86_400_000;
 const PHONE = '02:00:00:00:00:01';
@@ -35,7 +35,8 @@ function services(asked = []) {
       sections: [{ journey: ride, departure: { station: stop('8502113', 'Aarau'), departure: at('09:00'), platform: '4' } }] }] },
     fare: { fares: { '2nd': { full: 40, halfFare: 20 } } },
   };
-  return async (url) => {
+  return async (url, init) => {
+    if (new URL(url).hostname === '127.0.0.1') return fetch(url, init);
     const name = new URL(url).pathname.split('/').pop();
     asked.push(name);
     return new Response(JSON.stringify(answers[name]), { headers: { 'content-type': 'application/json' } });
@@ -382,13 +383,111 @@ test('the admin forms accept what the server sends them', async (t) => {
   const { signIn } = await rig(t);
   const { call } = await signIn();
   const { settings, places } = await (await call('/')).json();
-  for (const form of ['page', 'travel', 'access']) assert.equal((await call(`/settings/${form}`, settings)).status, 200, form);
+  for (const form of ['page', 'travel', 'access', 'lamp']) assert.equal((await call(`/settings/${form}`, settings)).status, 200, form);
   for (const p of places) assert.equal((await call(`/places/${p.id}`, p)).status, 200, p.title.en);
   assert.equal((await call(`/places/${places[0].id}`, { ...places[0], link: 'javascript:alert(1)' })).status, 400);
   await call(`/places/${places[1].id}/move`, { step: -1 });
   await call(`/places/${places[2].id}/remove`, {});
   const after = (await (await call('/')).json()).places;
   assert.deepEqual([after[0].id, after[1].id, after.length], [places[1].id, places[0].id, places.length - 1]);
+});
+
+// ---- The lamp --------------------------------------------------------------
+
+async function lampRig(t, env = {}, chosen = {}) {
+  const home = await mockHome();
+  t.after(() => home.close());
+  const r = await rig(t, { HOMEASSISTANT_URL: home.url, HOMEASSISTANT_TOKEN: 'ha-token', ...env });
+  r.app.content.save('lamp', { lamp: { ...r.app.content.settings().lamp, show: true, entity: 'light.couch', hold: 'input_boolean.override', ...chosen } }, 'test');
+  const origin = `http://127.0.0.1:${r.app.guest.address().port}`;
+  const set = (body, headers = {}) => r.go('/api/lamp', { method: 'POST', headers: { 'content-type': 'application/json', origin, ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+  const enter = async () => { r.gw.join('127.0.0.1', PHONE); await r.connect(r.pass().code); };
+  return { ...r, home, set, enter };
+}
+
+test('a guest can switch, dim and warm the lamp, and the automation is held first', async (t) => {
+  const { go, home, set, enter } = await lampRig(t);
+  await enter();
+  const text = await (await go('/')).text();
+  assert.match(text, /aria-checked="true"/);
+  assert.match(text, /data-lamp="brightness"[^>]*value="50"/);
+  assert.equal((await set({ brightness: 20 })).status, 204);
+  assert.deepEqual(home.calls, [['input_boolean/turn_on', { entity_id: 'input_boolean.override' }], ['light/turn_on', { entity_id: 'light.couch', brightness_pct: 20 }]]);
+  await set({ kelvin: 99999 });
+  assert.equal(home.calls.at(-1)[1].color_temp_kelvin, 6535);
+  await set({ on: false });
+  assert.deepEqual(home.calls.at(-1), ['light/turn_off', { entity_id: 'light.couch' }]);
+  const off = await (await go('/api/lamp')).text();
+  assert.match(off, /aria-checked="false"/);
+  assert.ok(!off.includes('type="range"'));
+});
+
+test('only guests who are in get the lamp, and lose it with their pass', async (t) => {
+  const { go, set, enter, home, passes } = await lampRig(t);
+  assert.equal((await set({ on: false })).status, 403);
+  await enter();
+  assert.equal((await set({ on: false })).status, 204);
+  await passes.end(passes.list().passes[0].id, 'test');
+  const before = home.calls.length;
+  assert.equal((await set({ on: true })).status, 403);
+  assert.ok(!(await (await go('/')).text()).includes('id="lamp"'));
+  assert.equal(home.calls.length, before);
+});
+
+test('someone who sees the guide from elsewhere gets no lamp', async (t) => {
+  const { go, set, home } = await lampRig(t, { GUEST_SUBNET: '10.0.0.0/24' });
+  const text = await (await go('/')).text();
+  assert.match(text, /id="trip-form"/);
+  assert.ok(!text.includes('id="lamp"'));
+  assert.equal((await set({ on: false })).status, 404);
+  assert.equal((await go('/api/lamp')).status, 404);
+  assert.equal(home.calls.length, 0);
+});
+
+test('other websites and odd requests cannot move the lamp', async (t) => {
+  const { go, set, enter, home, app } = await lampRig(t);
+  await enter();
+  for (const origin of ['http://evil.test', 'null', '']) assert.equal((await set({ on: false }, { origin })).status, 403, origin);
+  assert.equal((await go('/api/lamp', { method: 'POST', body: '{"on":false}' })).status, 403);
+  // A website whose name leads to the portal: both headers agree, and are wrong.
+  const named = (host) => new Promise((ok, fail) => {
+    const req = http.request({ host: '127.0.0.1', port: app.guest.address().port, path: '/api/lamp', method: 'POST', headers: { host, origin: `http://${host}`, 'content-type': 'application/json' } }, (res) => { res.resume(); ok(res.statusCode); });
+    req.on('error', fail);
+    req.end('{}');
+  });
+  assert.equal(await named('evil.test'), 403);
+  assert.equal(await named('wifi.test'), 400);
+  assert.equal((await set('{"on":false}', { 'content-type': 'text/plain' })).status, 403);
+  for (const body of [{ on: 'no' }, { on: true, entity_id: 'lock.door' }, { entity_id: 'light.bedroom' }, { brightness: '5' }, { kelvin: 2.5 }, {}, []]) assert.equal((await set(body)).status, 400, JSON.stringify(body));
+  assert.equal(home.calls.length, 0);
+});
+
+test('a silent Home Assistant costs guests the lamp and nothing else', async (t) => {
+  const { go, set, enter, home } = await lampRig(t);
+  await enter();
+  home.mode = 'down';
+  const text = await (await go('/')).text();
+  assert.ok(text.includes(T.en.lampDown));
+  assert.match(text, /id="trip-form"/);
+  assert.equal((await set({ on: true })).status, 502);
+  home.mode = 'ok';
+  home.states['light.couch'].state = 'unavailable';
+  assert.ok((await (await go('/api/lamp')).text()).includes(T.en.lampDown));
+});
+
+test('the host chooses the lamp, can hide it, and may leave Home Assistant out', async (t) => {
+  const { signIn, go, enter, app, adminUrl } = await lampRig(t);
+  const { call } = await signIn();
+  const found = await (await call('/lamps')).json();
+  assert.deepEqual(found, { connected: true, lamps: [{ id: 'light.bedroom', name: 'Bedroom' }, { id: 'light.couch', name: 'Couch Lamp' }], holds: [{ id: 'input_boolean.override', name: 'Couch Override' }] });
+  const lamp = app.content.settings().lamp;
+  for (const bad of [{ entity: 'lock.door' }, { entity: 'light.x/../../services' }, { entity: '' }, { hold: 'lock.door' }]) assert.equal((await call('/settings/lamp', { lamp: { ...lamp, ...bad } })).status, 400, JSON.stringify(bad));
+  assert.equal((await fetch(`${adminUrl}/preview/api/lamp`, { redirect: 'manual' })).status, 302);
+  await enter();
+  await call('/settings/lamp', { lamp: { ...lamp, show: false } });
+  assert.ok(!(await (await go('/')).text()).includes('id="lamp"'));
+  const plain = await rig(t);
+  assert.deepEqual(await (await (await plain.signIn()).call('/lamps')).json(), { connected: false });
 });
 
 // ---- Language --------------------------------------------------------------
