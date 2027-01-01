@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Connect</title>
+<link rel="icon" href="/icon.svg">
+<link rel="preload" href="/vendor/overpass.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script src="/vendor/nacl.js" defer></script>
+<script src="/app.js" type="module"></script>
+</head>
+<body>
+<header class="bar">
+  <nav id="nav" aria-label="Main" hidden>
+    <a href="#devices">My devices</a>
+    <a href="#manage">Manage</a>
+  </nav>
+  <div class="who"><span id="who"></span><button class="link" id="logout" type="button">Sign out</button></div>
+</header>
+<main class="page" id="main" tabindex="-1"><p class="loading">Loading…</p></main>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<dialog id="add" aria-labelledby="add-title">
+  <form id="add-form">
+    <h2 id="add-title">Add a device</h2>
+    <label class="field">Name
+      <input id="add-name" name="name" maxlength="32" required autocomplete="off" placeholder="Work laptop">
+    </label>
+    <fieldset>
+      <legend>What is it?</legend>
+      <div class="choices" id="platforms"></div>
+    </fieldset>
+    <p class="error" role="alert" hidden></p>
+    <div class="actions">
+      <button type="button" class="button quiet" data-close>Cancel</button>
+      <button class="button" type="submit">Add device</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <h2 id="confirm-title"></h2>
+  <p id="confirm-text"></p>
+  <p class="error" role="alert" hidden></p>
+  <div class="actions">
+    <button type="button" class="button quiet" data-close>Cancel</button>
+    <button type="button" class="button" id="confirm-go"></button>
+  </div>
+</dialog>
+
+<dialog id="result" aria-labelledby="result-title">
+  <h2 id="result-title" tabindex="-1"></h2>
+  <ol class="steps">
+    <li id="step-app"></li>
+    <li>
+      <span id="step-route">Choose what goes through home.</span>
+      <div class="choices two" role="radiogroup" aria-labelledby="step-route">
+        <label><input type="radio" name="route" value="home" checked><span>Home services only</span></label>
+        <label><input type="radio" name="route" value="all"><span>All internet traffic</span></label>
+      </div>
+    </li>
+    <li id="step-load"></li>
+  </ol>
+  <div class="handover">
+    <div id="qr"></div>
+    <button type="button" class="button quiet" id="download">Download profile</button>
+  </div>
+  <p class="hint">This profile is the key to your home network and is shown only once. Don’t share it. If you lose it, choose Replace keys to get a new one.</p>
+  <div class="actions"><button type="button" class="button" id="result-done">I’ve set it up</button></div>
+</dialog>
+<noscript>Connect needs JavaScript, because your device’s keys are made in this browser.</noscript>
+</body>
+</html>

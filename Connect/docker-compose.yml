@@ -1,0 +1,94 @@
+# Connect -- Authentik users issue their own WireGuard profiles for the UniFi
+# gateway. Read README.md before the first deploy: it needs a VPN server of its
+# own, or everyone who uses it gets into the Management network.
+services:
+    # Runs for a moment on every deploy, then exits: gives the data folder to
+    # the user Connect runs as, whoever created it. Arcane treats it as a
+    # one-off job, so "exited" is its normal state.
+    connect-setup:
+        image: busybox:1.37
+        container_name: connect-setup
+        restart: "no"
+        user: "0:0"
+        command: ["chown", "-R", "1000:1000", "/data"]
+        read_only: true
+        network_mode: none
+        cap_drop:
+            - ALL
+        cap_add:
+            - CHOWN
+            - DAC_OVERRIDE
+        security_opt:
+            - no-new-privileges:true
+        volumes:
+            - ./data:/data
+
+    connect:
+        build:
+            # A Git URL, not ./app: Arcane only syncs this compose file. The
+            # code has to be on main before this can build.
+            context: https://github.com/khaos-adv-llc/homelab-compose.git#main:Connect/app
+            pull: true
+        # Change the tag whenever Connect/app changes; that is what triggers a
+        # rebuild.
+        image: homelab-connect:1.0.0
+        pull_policy: missing
+        container_name: connect
+        restart: unless-stopped
+        depends_on:
+            connect-setup:
+                condition: service_completed_successfully
+
+        user: "1000:1000"
+        read_only: true
+        tmpfs:
+            - /tmp:noexec,nosuid,size=16m
+        cap_drop:
+            - ALL
+        security_opt:
+            - no-new-privileges:true
+
+        environment:
+            PUBLIC_BASE_URL: https://connect.valdeze.ch
+
+            OIDC_ISSUER: https://auth.valdeze.ch/application/o/connect/
+            OIDC_CLIENT_ID: ${CONNECT_OIDC_CLIENT_ID:?missing}
+            OIDC_CLIENT_SECRET: ${CONNECT_OIDC_CLIENT_SECRET:?missing}
+            OIDC_USER_GROUP: connect-users
+            OIDC_ADMIN_GROUP: connect-admins
+
+            # Use this name, not an IP: its signed certificate is how Connect
+            # knows it is talking to the real gateway.
+            UNIFI_URL: https://portal.valdeze.ch
+            UNIFI_API_KEY: ${CONNECT_UNIFI_API_KEY:?missing}
+            # Name of the WireGuard server in UniFi. NOT "WireGuard VPN Server":
+            # the firewall lets that one into Management. See README.md.
+            UNIFI_WG_SERVER: Household VPN
+
+            # Public name of the gateway itself. WireGuard is UDP straight to
+            # the router, so this can't be a Pangolin hostname.
+            WG_ENDPOINT_HOST: ${CONNECT_WG_ENDPOINT_HOST:?missing}
+            # What "Home services only" sends through the tunnel: AdGuard and
+            # Traefik, i.e. every *.valdeze.ch service. Port and DNS are read
+            # from UniFi.
+            WG_HOME_ROUTES: 10.210.40.2/32
+
+        volumes:
+            # Who owns which device. No private keys are stored.
+            - ./data:/data
+
+        networks:
+            - shared-services
+
+        healthcheck:
+            test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+            interval: 30s
+            timeout: 5s
+            retries: 3
+            start_period: 10s
+
+        # No traefik labels: reached only through Pangolin.
+
+networks:
+    shared-services:
+        external: true
