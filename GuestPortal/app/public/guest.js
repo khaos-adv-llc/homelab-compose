@@ -56,6 +56,24 @@ form.addEventListener('change', (e) => {
   if (['way', 'half', 'back'].includes(e.target.name) && result.childElementCount && form.elements.stop.value.trim()) search();
 });
 
+// Start with a handful of places. A category always shows all of its own.
+const FEW = 6;
+const places = [...document.querySelectorAll('.places > li')];
+const allPlaces = $('#all-places');
+let wantsAll = false;
+function fewPlaces() {
+  if (!allPlaces) return;
+  const fold = !wantsAll && places.length > FEW + 1;
+  places.forEach((li, i) => { li.hidden = fold && i >= FEW; });
+  allPlaces.hidden = !fold;
+}
+fewPlaces();
+allPlaces?.addEventListener('click', () => {
+  wantsAll = true;
+  fewPlaces();
+  $('summary', places[FEW]).focus();
+});
+
 document.addEventListener('click', (e) => {
   const chip = e.target.closest('[data-stop]');
   const go = e.target.closest('[data-go]');
@@ -70,6 +88,7 @@ document.addEventListener('click', (e) => {
   if (cat) {
     for (const b of document.querySelectorAll('button[data-cat]')) b.setAttribute('aria-pressed', String(b === cat));
     for (const li of document.querySelectorAll('.places > li')) li.hidden = Boolean(cat.dataset.cat) && li.dataset.cat !== cat.dataset.cat;
+    if (cat.dataset.cat) allPlaces.hidden = true; else fewPlaces();
   }
 });
 

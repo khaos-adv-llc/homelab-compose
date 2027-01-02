@@ -75,10 +75,9 @@ export function busBlock(board, { lang, settings, now = Date.now() }) {
   const mins = (d) => Math.max(0, Math.floor((d.at - now) / 60_000));
   return html`<ul class="board-list">${sorted.map(([key, [next, ...rest]]) => html`<li>
 <div class="bus-to"><span class="line-no"><span class="sr">${L.bus} </span>${next.line}</span><div><strong>${L.towards(key === 'hub' ? settings.hub.name : next.to)}</strong>
-${key === 'hub' && html`<span class="soft">${L.rideTime(next.hub)}</span>`}</div></div>
+${(key === 'hub' || rest.length > 0) && html`<span class="soft then">${key === 'hub' && html`<span>${L.rideTime(next.hub)}</span>`}${rest.length > 0 && html`<span>${L.then(rest.slice(0, 2).map((d) => f.clock(d.at)).join(', '))}</span>`}</span>`}</div></div>
 <div class="bus-when"><strong class="count">${mins(next) < 1 ? L.nowShort : mins(next) < 60 ? html`${mins(next)} <small>${L.min}</small>` : f.clock(next.at)}</strong>
-<span class="soft">${next.late > 0 ? html`<span class="late">${L.late(next.late)}</span>` : f.clock(next.at)}</span></div>
-${rest.length > 0 && html`<p class="soft then">${rest.slice(0, 4).map((d) => html`<span>${f.clock(d.at)}</span>`)}</p>`}</li>`)}</ul>`;
+${next.late > 0 && html`<span class="soft late">${L.late(next.late)}</span>`}</div></li>`)}</ul>`;
 }
 
 // ---- The lamp --------------------------------------------------------------
@@ -86,12 +85,11 @@ ${rest.length > 0 && html`<p class="soft then">${rest.slice(0, 4).map((d) => htm
 export function lampBlock(light, { lang }) {
   const L = T[lang];
   if (!light) return html`<p class="empty">${L.lampDown}</p>`;
-  const slide = (name, label, min, max, value, step, ends) => html`<div class="slide"><label for="lamp-${name}">${label}</label>
-<input type="range" id="lamp-${name}" data-lamp="${name}" class="${name}" min="${min}" max="${max}" step="${step}" value="${value}">
-<p class="soft" aria-hidden="true"><span>${ends[0]}</span><span>${ends[1]}</span></p></div>`;
+  const slide = (name, label, min, max, value, step) => html`<div class="slide"><label for="lamp-${name}">${label}</label>
+<input type="range" id="lamp-${name}" data-lamp="${name}" class="${name}" min="${min}" max="${max}" step="${step}" value="${value}"></div>`;
   return html`<button type="button" class="toggle" role="switch" data-lamp="on" aria-checked="${String(light.on)}" aria-labelledby="h-lamp"><span class="knob"></span><span class="when-on">${L.lampOn}</span><span class="when-off">${L.lampOff}</span></button>
-${light.on && light.brightness !== null && slide('brightness', L.brightness, 1, 100, light.brightness, 1, L.dimBright)}
-${light.on && light.kelvin !== null && slide('kelvin', L.warmth, light.min, light.max, light.kelvin, 1, L.warmCool)}`;
+${light.on && light.brightness !== null && slide('brightness', L.brightness, 1, 100, light.brightness, 1)}
+${light.on && light.kelvin !== null && slide('kelvin', L.warmth, light.min, light.max, light.kelvin, 1)}`;
 }
 
 // ---- Tickets ---------------------------------------------------------------
@@ -128,10 +126,10 @@ function tripForm(settings, L, today) {
 <input id="stop" name="stop" list="stops" autocomplete="off" autocapitalize="words" spellcheck="false" maxlength="80" placeholder="Zürich HB" required>
 <datalist id="stops"></datalist>
 ${settings.destinations.length > 0 && html`<div class="chips" role="group" aria-label="${L.popular}">${settings.destinations.map((d) => html`<button type="button" class="chip" data-stop="${d.name}">${d.name}</button>`)}</div>`}
-<div class="pair"><label class="field">${L.date}<input type="date" name="date" value="${today}" min="${today}" required></label>
+<details class="more"><summary>${L.options}</summary><div class="pair"><label class="field">${L.date}<input type="date" name="date" value="${today}" min="${today}" required></label>
 <label class="field">${L.time}<input type="time" name="time" required></label></div>
 <label class="check"><input type="checkbox" name="half"> <span>${L.half}</span></label>
-<label class="check"><input type="checkbox" name="back"> <span>${L.both}</span></label>
+<label class="check"><input type="checkbox" name="back"> <span>${L.both}</span></label></details>
 <button class="button" type="submit">${L.search}</button></form>
 <div id="trip" aria-live="polite" data-busy="${L.searching}" data-down="${L.tripDown}"></div>`;
 }
@@ -163,11 +161,12 @@ ${cats.length > 1 && html`<div class="chips filter" role="group" aria-label="${L
 <ul class="places">${shown.map((p) => {
     const state = openState(p, today);
     const facts = [p.season && L.season(f.month(p.season[0]), f.month(p.season[1])), days(p), p.hours, p.price === '0' ? L.free : p.price, p.indoor ? L.indoor : L.outdoor].filter(Boolean);
-    return html`<li data-cat="${p.category}"><h3>${pick(p.title, lang)}</h3>${state !== 'open' && html`<p class="shut">${L.closedToday}</p>`}
-<p>${pick(p.text, lang)}</p><ul class="facts">${facts.map((x) => html`<li>${x}</li>`)}</ul>
+    return html`<li data-cat="${p.category}"><details><summary><h3>${pick(p.title, lang)}</h3><span class="soft">${L.cats[p.category]}${state !== 'open' && html` <span class="shut">${L.closedToday}</span>`}</span></summary>
+<div class="place"><p>${pick(p.text, lang)}</p><ul class="facts">${facts.map((x) => html`<li>${x}</li>`)}</ul>
 <p class="links">${p.stop && html`<button type="button" class="text" data-go="${p.stop.name}">${L.go}<span class="sr">: ${pick(p.title, lang)}</span></button>`}
-${p.link && html`<a href="${p.link}" target="_blank" rel="noopener noreferrer">${L.website}<span class="sr">: ${pick(p.title, lang)}</span></a>`}</p></li>`;
+${p.link && html`<a href="${p.link}" target="_blank" rel="noopener noreferrer">${L.website}<span class="sr">: ${pick(p.title, lang)}</span></a>`}</p></div></details></li>`;
   })}</ul>
+<button type="button" class="quiet" id="all-places" hidden>${L.showAll(shown.length)}</button>
 <p class="soft">${L.checkHours} <a href="https://www.aarauinfo.ch/veranstaltungen" target="_blank" rel="noopener noreferrer">${L.events}</a></p>`;
 }
 
@@ -208,7 +207,7 @@ ${inside ? html`<p class="status">${preview ? L.previewNow : state === 'online' 
 ${notice && html`<div class="notice">${lines(notice)}</div>`}` : join(state, error, L)}</div></div>
 ${inside && html`<div class="guide">${showLamp && html`<section class="lamp" aria-labelledby="h-lamp"><h2 id="h-lamp">${pick(settings.lamp.name, lang)}</h2><div id="lamp" data-down="${L.lampFailed}">${lampBlock(light, { lang })}</div><p id="lamp-note" class="error" role="alert"></p></section>`}
 <section class="buses" aria-labelledby="h-bus"><div><h2 id="h-bus">${L.busTitle(settings.homeStop.name)}</h2><div id="buses">${busBlock(board, { lang, settings })}</div></div></section>
-<section class="tickets" id="tickets" aria-labelledby="h-trip"><h2 id="h-trip">${L.tripTitle}</h2><p>${L.tripIntro}</p>${tripForm(settings, L, today)}</section>
+<section class="tickets" id="tickets" aria-labelledby="h-trip"><h2 id="h-trip">${L.tripTitle}</h2>${tripForm(settings, L, today)}</section>
 <section class="todo" aria-labelledby="h-todo"><h2 id="h-todo">${L.placesTitle}</h2>${placesBlock(places, { lang, L, f, today, wet: Boolean(weather && isWet(weather.days[0])) })}</section>
 <section class="house" aria-labelledby="h-house"><h2 id="h-house">${L.houseTitle}</h2><div class="house-grid">${house && html`<div class="notes">${lines(house)}</div>`}
 ${(settings.hostName || settings.hostPhone) && html`<div><h3>${L.contact}</h3><p>${settings.hostName}${settings.hostName && settings.hostPhone && html`<br>`}${settings.hostPhone && html`<a href="tel:${settings.hostPhone.replace(/[^+\d]/g, '')}">${settings.hostPhone}</a>`}</p></div>`}
