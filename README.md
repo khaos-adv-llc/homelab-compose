@@ -186,6 +186,7 @@ there's no internal-only alias, so don't invent one.
 | [`GuestPortal`](./GuestPortal/README.md) | Sign-in page and local guide for the guest WiFi (`wifi-admin.valdeze.ch`), built from this repo |
 | [`HomeAssistant`](./HomeAssistant/README.md) | Home Assistant + Matter server + Mosquitto + Scrypted + Music Assistant |
 | [`Infisical`](./Infisical/README.md) | Self-hosted secrets manager — the source of truth for every other stack's `.env` |
+| [`IptvOrg`](./IptvOrg/README.md) | Free iptv-org channels and guide for Dispatcharr, minus what TV7 has, built from this repo |
 | [`Mealie`](./Mealie/README.md) | Recipe manager, OIDC via Authentik |
 | [`MinecraftServer`](./MinecraftServer/README.md) | The household's Minecraft server |
 | [`postgres`](./postgres/README.md) | Central, shared Postgres instance — kept only because Arcane depends on it |

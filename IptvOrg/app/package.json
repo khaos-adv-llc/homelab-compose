@@ -1,0 +1,12 @@
+{
+  "name": "iptv-org-filter",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Working iptv-org channels that TV7 doesn't have, with a guide, for Dispatcharr.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  }
+}
