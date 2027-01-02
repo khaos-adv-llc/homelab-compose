@@ -94,6 +94,10 @@ input::placeholder { color: var(--soft); opacity: .75; }
 .join label { font-weight: 650; margin-bottom: -.375rem; }
 .code-row { display: grid; gap: .625rem; }
 .join .code { min-height: 3.5rem; font-size: 1.5rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; }
+.boxes { display: flex; align-items: center; gap: clamp(.1875rem, 1.2vw, .5rem); }
+.join .boxes .code { flex: 1 1 0; padding: 0; text-align: center; letter-spacing: 0; }
+.boxes .code:focus-visible { outline-offset: -2px; border-radius: .5rem; }
+.boxes span { flex: none; color: var(--soft); font-size: 1.5rem; font-weight: 650; }
 .button.big { min-height: 3.5rem; font-size: 1.125rem; }
 .code[aria-invalid] { border-color: var(--bad); }
 .error { color: var(--bad); font-weight: 600; }
@@ -180,7 +184,7 @@ input[type=range]::-moz-range-thumb { box-sizing: border-box; width: 2rem; heigh
 .house-grid > div { display: grid; gap: .625rem; align-content: start; }
 .numbers a { display: inline-block; min-width: 2.5rem; padding-block: .25rem; font-weight: 700; }
 
-@media (min-width: 30rem) { .code-row { grid-template-columns: 1fr auto; } .button.big { padding-inline: 1.75rem; } }
+@media (min-width: 30rem) { .button.big { padding-inline: 1.75rem; } }
 @media (min-width: 58rem) {
   .hero { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 3.5rem; align-items: center; padding-block: 1rem 4rem; }
   .guide { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 4rem 3.5rem; }
