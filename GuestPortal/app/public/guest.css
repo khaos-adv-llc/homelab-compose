@@ -115,6 +115,18 @@ input::placeholder { color: var(--soft); opacity: .75; }
 .chips { display: flex; flex-wrap: wrap; gap: .5rem; }
 .chip { min-height: 2.75rem; padding: .375rem .9375rem; border: 1.5px solid var(--rule); border-radius: 2rem; background: none; cursor: pointer; touch-action: manipulation; }
 .chip[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: var(--wall); }
+/* On a phone, chips stay on one line that scrolls sideways. */
+@media (max-width: 57.99rem) {
+  .chips { flex-wrap: nowrap; overflow-x: auto; margin-inline: -1.125rem; padding: .25rem 1.125rem; scroll-padding-inline: 1.125rem; scrollbar-width: none; }
+  .chip { flex: none; }
+}
+summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3rem; cursor: pointer; list-style: none; touch-action: manipulation; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: ''; flex: none; width: .5rem; height: .5rem; margin: -.25rem .25rem 0 0; border: solid var(--soft); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+[open] > summary::after { margin-top: .25rem; transform: rotate(225deg); }
+.more > summary { color: var(--soft); font-weight: 600; }
+.more[open] { padding-bottom: .5rem; } .more .pair { margin-bottom: .5rem; }
+.quiet { justify-self: start; min-height: 2.875rem; padding: .5rem 1.125rem; border: 1.5px solid var(--soft); border-radius: .5rem; background: none; font-weight: 650; cursor: pointer; touch-action: manipulation; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
 
 /* The guide */
@@ -130,12 +142,14 @@ input::placeholder { color: var(--soft); opacity: .75; }
 .count { font: 700 1.75rem/1 Bricolage, sans-serif; font-variant-numeric: tabular-nums; }
 .count small { font-size: .55em; font-weight: 600; }
 .late { color: var(--bad); font-weight: 600; }
-.then { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .125rem 1rem; padding-left: 2.875rem; font-variant-numeric: tabular-nums; }
+.then { display: flex; flex-wrap: wrap; gap: 0 1rem; font-variant-numeric: tabular-nums; }
 
-.lamp { border-bottom: 1px solid var(--rule); padding-bottom: 2rem; }
-#lamp { display: grid; gap: 1.25rem 3rem; align-items: start; }
+/* The switch sits beside the name, so the lamp's own box steps aside. */
+.guide > .lamp { grid-template-columns: minmax(0, 1fr) auto; gap: .5rem 3rem; align-items: center; }
+#lamp { display: contents; }
+.lamp .slide, .lamp .empty, #lamp-note { grid-column: 1 / -1; }
 #lamp-note:empty { display: none; }
-.toggle { display: inline-flex; align-items: center; gap: .875rem; justify-self: start; min-height: 3rem; padding: 0; border: 0; background: none; font-size: 1.125rem; font-weight: 650; cursor: pointer; touch-action: manipulation; }
+.toggle { display: inline-flex; align-items: center; gap: .875rem; justify-self: end; min-height: 3rem; padding: 0; border: 0; background: none; font-size: 1.125rem; font-weight: 650; cursor: pointer; touch-action: manipulation; }
 .knob { width: 4.25rem; height: 2.5rem; padding: .25rem; border-radius: 2rem; background: var(--soft); transition: background-color .15s; }
 .knob::before { content: ''; display: block; width: 2rem; height: 2rem; border-radius: 50%; background: var(--panel); transition: transform .15s; }
 .toggle[aria-checked=true] .knob { background: var(--ochre); }
@@ -143,7 +157,6 @@ input::placeholder { color: var(--soft); opacity: .75; }
 .toggle[aria-checked=true] .when-off, .toggle[aria-checked=false] .when-on { display: none; }
 .slide { display: grid; }
 .slide label { font-weight: 600; }
-.slide p { display: flex; justify-content: space-between; max-width: none; }
 input[type=range] { --track: var(--rule); width: 100%; height: 2.75rem; margin: 0; background: none; appearance: none; cursor: pointer; touch-action: pan-y; }
 input.brightness { --track: linear-gradient(90deg, var(--slate), var(--ochre)); }
 input.kelvin { --track: linear-gradient(90deg, #f2a33c, #f6ead2, #b9d9ee); }
@@ -172,14 +185,20 @@ input[type=range]::-moz-range-thumb { box-sizing: border-box; width: 2rem; heigh
 .fare strong { font-size: 1.125rem; }
 
 .places { display: grid; gap: 0 2.5rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); }
-.places > li { display: grid; gap: .375rem; align-content: start; padding-block: 1.125rem; border-top: 1px solid var(--rule); }
+.places > li { border-top: 1px solid var(--rule); }
+.places summary { padding-block: .625rem; }
+.places summary h3 { flex: 1; }
+.place { display: grid; gap: .375rem; padding-bottom: .75rem; }
 .places > li[hidden] { display: none; }
-.shut { color: var(--bad); font-weight: 600; font-size: .9375rem; }
+.places summary .soft { text-align: right; }
+.shut { display: block; color: var(--bad); font-weight: 600; }
 .facts { display: flex; flex-wrap: wrap; gap: 0 1.125rem; color: var(--soft); font-size: .9375rem; }
 .links { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
 .links > * { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 600; }
 .text { border: 0; padding: 0; background: none; color: var(--act); text-decoration: underline; text-decoration-thickness: .08em; text-underline-offset: .18em; cursor: pointer; }
 
+.status { color: var(--soft); }
+.numbers { display: grid; grid-template-columns: auto 1fr; gap: 0 1.5rem; justify-content: start; }
 .house-grid { display: grid; gap: 1.5rem 3rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
 .house-grid > div { display: grid; gap: .625rem; align-content: start; }
 .numbers a { display: inline-block; min-width: 2.5rem; padding-block: .25rem; font-weight: 700; }
@@ -190,5 +209,6 @@ input[type=range]::-moz-range-thumb { box-sizing: border-box; width: 2rem; heigh
   .guide { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 4rem 3.5rem; }
   .buses > div { position: sticky; top: 1.5rem; }
   .lamp, .todo, .house, footer { grid-column: 1 / -1; }
-  #lamp { grid-template-columns: 9rem 1fr 1fr; }
+  .guide > .lamp { grid-template-columns: 1fr 1fr; }
+  .lamp .slide { grid-column: auto; }
 }
